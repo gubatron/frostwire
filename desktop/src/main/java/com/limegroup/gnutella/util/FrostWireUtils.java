@@ -26,6 +26,7 @@ import java.util.Properties;
 import java.util.Set;
 import org.apache.commons.io.IOUtils;
 import org.limewire.setting.SettingsFactory;
+import org.limewire.util.CodeLocation;
 import org.limewire.util.CommonUtils;
 import org.limewire.util.SystemUtils;
 import org.limewire.util.SystemUtils.SpecialLocations;
@@ -76,13 +77,11 @@ public final class FrostWireUtils {
   }
 
   /**
-   * Returns the path of the FrostWire.jar executable. For a windows binary distribution this is the
-   * same path as FrostWire.exe since those files live together.
+   * Returns the folder that holds FrostWire.jar. For a windows binary distribution this is also the
+   * folder of FrostWire.exe since those files live together.
    */
   public static String getFrostWireJarPath() {
-    return new File(
-            FrostWireUtils.class.getProtectionDomain().getCodeSource().getLocation().getPath())
-        .getParent();
+    return CodeLocation.of(FrostWireUtils.class).getParent().toString();
   }
 
   /** Returns the root folder from which all Saved/Shared/etc.. folders should be placed. */

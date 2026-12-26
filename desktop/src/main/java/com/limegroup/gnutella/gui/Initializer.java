@@ -85,9 +85,11 @@ import com.limegroup.gnutella.util.MacOSXUtils;
 import java.awt.*;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import javax.swing.*;
+import org.limewire.util.CodeLocation;
 import org.limewire.util.CommonUtils;
 import org.limewire.util.I18NConvert;
 import org.limewire.util.NetworkUtils;
@@ -1111,15 +1113,13 @@ final class Initializer {
     if (devJar.isFile()) {
       return devJar;
     }
-    try {
-      File applicationJar =
-          new File(Initializer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-      File installedJar = new File(applicationJar.getParentFile(), "icebridge.jar");
+    Path application = CodeLocation.of(Initializer.class);
+    // Null under an unusual class loader: fall through to the user settings location.
+    if (application != null) {
+      File installedJar = application.resolveSibling("icebridge.jar").toFile();
       if (installedJar.isFile()) {
         return installedJar;
       }
-    } catch (Exception ignored) {
-      // Fall through to the user settings location when running from an unusual class loader.
     }
     File prodJar = new File(CommonUtils.getUserSettingsDir(), "icebridge.jar");
     if (prodJar.isFile()) {

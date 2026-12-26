@@ -24,11 +24,9 @@ import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.StringReader;
-import java.net.URISyntaxException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.CodeSource;
 import java.text.AttributedString;
 import java.text.BreakIterator;
 import java.text.Collator;
@@ -61,6 +59,7 @@ import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicPopupMenuUI;
 import javax.swing.text.Document;
 import javax.swing.text.html.HTMLEditorKit;
+import org.limewire.util.CodeLocation;
 
 /**
  * Pays the JDK's one-time initialization costs on a background thread at startup, so the first
@@ -1755,14 +1754,7 @@ public final class JdkWarmUp {
 
   /** The jar or class directory a class was loaded from, or null when unknown. */
   static Path codeSourceOf(Class<?> type) {
-    try {
-      CodeSource source = type.getProtectionDomain().getCodeSource();
-      return source == null || source.getLocation() == null
-          ? null
-          : Path.of(source.getLocation().toURI());
-    } catch (URISyntaxException | RuntimeException e) {
-      return null;
-    }
+    return CodeLocation.of(type);
   }
 
   /**
