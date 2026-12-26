@@ -1,4 +1,8 @@
 FrostWire 7.2.3 UNRELEASED
+   - new:Options > IPFS: get a torrent's IPFS web seeds through your own local IPFS gateway, alongside or instead of the public ones. Off by default (#996)
+   - new:Options > IPFS: add finished downloads to your own IPFS node, or add them from the Transfers menu and copy their CID. Off by default; what you add becomes public, and I2P only and private torrents are never added (#997)
+   - fix:Fixed short freezes when returning to FrostWire after a while: the letters of its fonts now stay loaded instead of being read again (#1733)
+   - fix:The first right-click menu opens without loading its keyboard shortcuts first: the step that prepares them at startup failed silently
 
 FrostWire 7.2.2 DEC/26/2026
    - new:Four new search engines, on by default and switchable in Options > Search Engines: TheRARBG (movies, TV, music, software and more), TorrentDownload (searches many torrent sites at once), YTS (movies) and LinuxTracker (Linux distributions and other free software); none of them asks for a browser check, so their results come back as quickly as the other engines
