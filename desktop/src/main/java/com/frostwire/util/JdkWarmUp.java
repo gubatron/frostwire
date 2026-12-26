@@ -58,6 +58,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.LookAndFeel;
 import javax.swing.UIDefaults;
 import javax.swing.UIManager;
+import javax.swing.plaf.basic.BasicPopupMenuUI;
 import javax.swing.text.Document;
 import javax.swing.text.html.HTMLEditorKit;
 
@@ -1999,7 +2000,13 @@ public final class JdkWarmUp {
    * helper under a lock.
    */
   static void warmUpPopupMenus() {
-    new JPopupMenu();
+    new JPopupMenu() {
+      @Override
+      public void updateUI() {
+        // Not the theme's UI: SkinPopupMenuUI refuses to be created off the EDT, where this runs.
+        setUI(new BasicPopupMenuUI());
+      }
+    };
     resolveActionMaps(UIManager.getLookAndFeelDefaults());
   }
 

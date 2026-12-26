@@ -50,6 +50,7 @@ import javax.swing.ActionMap;
 import javax.swing.InputMap;
 import javax.swing.KeyStroke;
 import javax.swing.LookAndFeel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 import javax.swing.plaf.FontUIResource;
@@ -905,6 +906,34 @@ class JdkWarmUpTest {
         Files.readString(Path.of("src/main/java/com/frostwire/util/JdkWarmUp.java"))
             .replaceAll("\\s+", "");
     assertTrue(source.contains("warmUpPopupMenus();"), "the startup warm-up calls it");
+  }
+
+  /**
+   * FrostWire's theme registers a popup menu UI that refuses to be created off the EDT, and the
+   * warm-up runs on its own thread: the menu got no UI, so the action map was never installed and
+   * every start printed a UiThreadingViolationException.
+   */
+  @Test
+  void thePopupMenuWarmUpWorksOffTheEdtWithFrostWiresTheme() throws Exception {
+    UIDefaults lookAndFeel = UIManager.getLookAndFeelDefaults();
+    Object previousMap = lookAndFeel.remove("PopupMenu.actionMap");
+    UIManager.put("PopupMenuUI", "com.frostwire.gui.theme.SkinPopupMenuUI");
+    try {
+      assertFalse(SwingUtilities.isEventDispatchThread());
+      JdkWarmUp.warmUpPopupMenus();
+
+      ActionMap popupActions =
+          assertInstanceOf(
+              ActionMap.class,
+              lookAndFeel.get("PopupMenu.actionMap"),
+              "no popup menu action map was installed");
+      assertNotNull(popupActions.getParent(), "the popup menu action map was not loaded");
+    } finally {
+      UIManager.put("PopupMenuUI", null);
+      if (previousMap != null) {
+        lookAndFeel.put("PopupMenu.actionMap", previousMap);
+      }
+    }
   }
 
   /**
