@@ -54,6 +54,7 @@ pub mod error;
 pub mod fetch;
 pub mod files;
 pub mod i2p;
+pub mod i2p_tracker;
 pub mod icebridge;
 pub mod input;
 pub mod ipfilter;

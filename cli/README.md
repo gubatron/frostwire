@@ -206,9 +206,12 @@ not ownership or safety of the files.
 ### Use an IceBridge result for an I2P-only transfer
 
 IceBridge search is public. The result magnet carries only the info hash. An I2P-only
-transfer cannot use the clearnet DHT to find peers. Ask the publisher for the I2P tracker
-used by the seed, or get the original local torrent file with that tracker. Set `HASH` to
-the verified result's `info_hash` and `TRACKER` to the publisher's I2P announce URL.
+transfer cannot use the clearnet DHT to find peers. Without an I2P tracker of its own it is
+announced to `opentracker.dg2.i2p`, an open I2P tracker, unless it is private; `fw trackers`
+shows it. That finds peers only if the seed announces there too, so ask the publisher for
+the I2P tracker used by the seed, or get the original local torrent file with that tracker.
+Set `HASH` to the verified result's `info_hash` and `TRACKER` to the publisher's I2P
+announce URL.
 
 ```sh
 fw i2p start

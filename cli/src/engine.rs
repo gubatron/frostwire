@@ -19,6 +19,7 @@
 
 use crate::error::{ErrorCode, FwError, Result};
 use crate::files::{FilesReport, Priority, Selection, TransferFile};
+use crate::i2p_tracker::{FALLBACK, is_i2p, magnet_without, saved_without};
 use crate::magnet::Magnet;
 use crate::paths::{Home, write_atomic};
 use crate::protocol::AddSource;
@@ -439,6 +440,7 @@ const METADATA_RECEIVED_ALERT: i32 = 45;
 /// patterns before more than a few pieces of unwanted files are requested.
 struct MetadataWatch {
     records: Arc<Records>,
+    snapshots: Arc<ResumeWatch>,
 }
 
 // Keep a user copy independent of the private restart cache. Never trust a
@@ -484,9 +486,9 @@ impl AlertListener for MetadataWatch {
         let torrent = self.records.dir.join(format!("{id}.torrent"));
         if !torrent.exists()
             && self.records.path(&id).exists()
-            && let Ok(Some(info)) = h.torrent_file_with_hashes()
+            && let Some(bytes) = self.snapshots.torrent_file(h)
         {
-            save_metadata(&torrent, &id, &info.to_torrent_bytes());
+            save_metadata(&torrent, &id, &bytes);
         }
         self.records.update(&id, |r| {
             if r.only.is_empty() || r.file_priorities.is_some() {
@@ -850,6 +852,16 @@ struct SaveState {
     pending: usize,
     // Ignore replies to requests made before the last resume, including late replies.
     discard: usize,
+    /// Whether it has [`FALLBACK`] because we added it, not its owner.
+    fallback: bool,
+}
+
+/// The tier after every tracker of `list`.
+fn next_tier(list: &[rlibtorrent::Tracker]) -> u8 {
+    list.iter()
+        .map(|t| t.tier)
+        .max()
+        .map_or(0, |m| m.saturating_add(1))
 }
 
 // A native handle's hash becomes zero on expiration. Unindex it before native
@@ -913,8 +925,72 @@ impl ResumeWatch {
             flushing: false,
             pending: 0,
             discard: 0,
+            fallback: false,
         });
+        drop(live);
+        self.sync_fallback(&h);
         Ok(h)
+    }
+
+    /// Gives an I2P only transfer the fallback tracker while it has no I2P tracker of its own
+    /// and is not known to be private, and takes it back otherwise.
+    fn sync_fallback(&self, h: &TorrentHandle) {
+        if let Err(e) = self.edit_trackers(h, |_| ()) {
+            crate::daemon_log!("the I2P fallback tracker: {e}");
+        }
+    }
+
+    /// Changes a transfer's own trackers, which never include the fallback, then does as
+    /// [`Self::sync_fallback`]. Returns whether it has trackers.
+    fn edit_trackers(
+        &self,
+        h: &TorrentHandle,
+        edit: impl FnOnce(&mut Vec<rlibtorrent::Tracker>),
+    ) -> Result<bool> {
+        let mut live = self.lock();
+        let mut list = h.trackers()?;
+        let before = list.clone();
+        let Some(state) = live.get_mut(h) else {
+            return Ok(!list.is_empty());
+        };
+        if state.fallback {
+            list.retain(|t| t.url != FALLBACK);
+        }
+        edit(&mut list);
+        let needed = rlibtorrent::PeerNetworks::from_flags(h.flags()?)
+            == rlibtorrent::PeerNetworks::I2pOnly
+            && !list.iter().any(|t| is_i2p(&t.url))
+            && h.torrent_info()?.is_none_or(|i| !i.is_private());
+        if needed {
+            list.push(rlibtorrent::Tracker {
+                url: FALLBACK.into(),
+                tier: next_tier(&list),
+            });
+        }
+        if list != before {
+            h.replace_trackers(&list)?;
+        }
+        if state.fallback && !needed {
+            // Saves on their way still list it, and would no longer be cleaned.
+            state.discard = state.pending;
+        }
+        state.fallback = needed;
+        Ok(!list.is_empty())
+    }
+
+    /// The transfer's `.torrent`, which libtorrent makes with the trackers it has now.
+    fn torrent_file(&self, h: &TorrentHandle) -> Option<Vec<u8>> {
+        let bytes = h.torrent_file_with_hashes().ok()??.to_torrent_bytes();
+        if self.has_fallback(h) {
+            saved_without(&bytes)
+        } else {
+            Some(bytes)
+        }
+    }
+
+    /// Whether the fallback tracker of this transfer is ours.
+    fn has_fallback(&self, h: &TorrentHandle) -> bool {
+        self.lock().get(h).is_some_and(|s| s.fallback)
     }
 
     fn request(&self, h: &TorrentHandle) {
@@ -1007,6 +1083,7 @@ impl AlertListener for ResumeWatch {
             TORRENT_FINISHED_ALERT,
             SAVE_RESUME_DATA_ALERT,
             SAVE_RESUME_DATA_FAILED_ALERT,
+            METADATA_RECEIVED_ALERT,
         ])
     }
 
@@ -1020,8 +1097,13 @@ impl AlertListener for ResumeWatch {
             self.request(h);
             return;
         }
+        if alert.type_id == METADATA_RECEIVED_ALERT {
+            // Only now it says whether it is private.
+            self.sync_fallback(h);
+            return;
+        }
         let _files = self.files();
-        let id = {
+        let (id, fallback) = {
             let mut live = self.lock();
             let Some(state) = live.get_mut(h) else { return };
             if state.discard > 0 {
@@ -1030,12 +1112,20 @@ impl AlertListener for ResumeWatch {
                 self.changed.notify_all();
                 return;
             }
-            state.id.clone()
+            (state.id.clone(), state.fallback)
         };
         if let AlertKind::SaveResumeData { params } = &alert.kind {
             let result = params
                 .write_resume_data()
                 .map_err(FwError::from)
+                .and_then(|data| {
+                    if fallback {
+                        saved_without(&data)
+                            .ok_or_else(|| FwError::internal("unreadable resume data"))
+                    } else {
+                        Ok(data)
+                    }
+                })
                 .and_then(|data| write_atomic(&self.path(&id), &data, true));
             if let Err(e) = result {
                 crate::daemon_log!("saving resume data for {id}: {e}");
@@ -1133,6 +1223,7 @@ impl Engine {
         });
         manager.add_listener(Arc::new(MetadataWatch {
             records: Arc::clone(&records),
+            snapshots: Arc::clone(&snapshots),
         }));
         let moves = Arc::new(MoveWatch {
             records: Arc::clone(&records),
@@ -1484,6 +1575,9 @@ impl Engine {
     /// [`transfer_of`] with what only the record knows: seeding counts, limits, stop reason.
     fn view(&self, h: &TorrentHandle) -> Result<Transfer> {
         let mut t = transfer_of(h)?;
+        if self.snapshots.has_fallback(h) {
+            t.magnet = magnet_without(&t.magnet);
+        }
         self.seeds.describe(h, &mut t);
         Ok(t)
     }
@@ -1585,8 +1679,8 @@ impl Engine {
         if path.exists() || !self.record_path(id).exists() {
             return;
         }
-        if let Ok(Some(info)) = handle.torrent_file_with_hashes() {
-            save_metadata(&path, id, &info.to_torrent_bytes());
+        if let Some(bytes) = self.snapshots.torrent_file(handle) {
+            save_metadata(&path, id, &bytes);
         }
     }
 
@@ -2085,7 +2179,7 @@ impl Engine {
     /// Asks I2P trackers again: they could not be reached before the router was ready.
     fn announce_on_i2p(&self) {
         for h in self.handles().unwrap_or_default() {
-            if transfer_of(&h).is_ok_and(|t| t.magnet.contains(".i2p")) {
+            if h.trackers().is_ok_and(|l| l.iter().any(|t| is_i2p(&t.url))) {
                 let _ = h.force_reannounce(0, -1);
             }
         }
@@ -2235,7 +2329,13 @@ impl Engine {
             return Err(FwError::invalid(format!("`{bad}` is not a tracker URL"))
                 .with_hint("trackers are http://, https:// or udp:// URLs"));
         }
-        let mut list = h.trackers()?;
+        if self.snapshots.has_fallback(&h) && remove.iter().any(|u| u == FALLBACK) {
+            return Err(FwError::invalid(
+                "fw adds this tracker itself: an I2P only transfer without an I2P tracker finds no peers",
+            )
+            .with_hint("add an I2P tracker with --add, and fw takes this one out"));
+        }
+        let list = h.trackers()?;
         if let Some(missing) = remove.iter().find(|u| !list.iter().any(|t| &t.url == *u)) {
             return Err(
                 FwError::new(ErrorCode::NotFound, format!("it has no tracker {missing}"))
@@ -2243,22 +2343,19 @@ impl Engine {
             );
         }
         if !add.is_empty() || !remove.is_empty() {
-            list.retain(|t| !remove.contains(&t.url));
-            let tier = list
-                .iter()
-                .map(|t| t.tier)
-                .max()
-                .map_or(0, |m| m.saturating_add(1));
-            for url in add {
-                if !list.iter().any(|t| &t.url == url) {
-                    list.push(rlibtorrent::Tracker {
-                        url: url.clone(),
-                        tier,
-                    });
+            let any = self.snapshots.edit_trackers(&h, |list| {
+                list.retain(|t| !remove.contains(&t.url));
+                let tier = next_tier(list);
+                for url in add {
+                    if !list.iter().any(|t| &t.url == url) {
+                        list.push(rlibtorrent::Tracker {
+                            url: url.clone(),
+                            tier,
+                        });
+                    }
                 }
-            }
-            h.replace_trackers(&list)?;
-            if !list.is_empty() {
+            })?;
+            if any {
                 let _ = h.force_reannounce(0, -1);
             }
             self.snapshots.request(&h);
@@ -2269,6 +2366,10 @@ impl Engine {
             .iter()
             .map(crate::peers::TrackerState::from_entry)
             .collect();
+        let fallback = self.snapshots.has_fallback(&h);
+        for t in &mut trackers {
+            t.fallback = fallback && t.url == FALLBACK;
+        }
         trackers.sort_by_key(|t| t.tier);
         Ok(crate::peers::TrackersReport {
             id: t.id,

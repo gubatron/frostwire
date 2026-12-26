@@ -69,7 +69,7 @@ Check the returned hash against the publisher's record. A signed answer identifi
 
 ## Choose the transfer network
 
-Mixed mode permits clearnet and I2P peers. Choose `--network clearnet` or `--network i2p` to restrict a transfer. For I2P only, use a local torrent with an I2P tracker or obtain the publisher's I2P announce URL separately. IceBridge returns a hash-only magnet, and I2P-only transfers cannot discover peers via the clearnet DHT.
+Mixed mode permits clearnet and I2P peers. Choose `--network clearnet` or `--network i2p` to restrict a transfer. For I2P only, use a local torrent with an I2P tracker or obtain the publisher's I2P announce URL separately. IceBridge returns a hash-only magnet, and I2P-only transfers cannot discover peers via the clearnet DHT. Without an I2P tracker of its own, an I2P-only transfer that is not private is announced to the open tracker `opentracker.dg2.i2p` (`fallback: true` in `fw --json trackers`); it finds only peers that announce there too.
 
 ```sh
 fw --json i2p start --builtin

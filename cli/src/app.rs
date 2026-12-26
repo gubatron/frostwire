@@ -554,6 +554,9 @@ fn swarm(home: &Home, command: &Command, style: Style) -> Result<Done> {
                     t.tier,
                     style.cyan(&t.url)
                 );
+                if t.fallback {
+                    human.push_str("  (added by fw: it has no I2P tracker)");
+                }
                 if t.seeds >= 0 || t.peers >= 0 {
                     let _ = write!(human, "  seeds {} peers {}", t.seeds.max(0), t.peers.max(0));
                 }
