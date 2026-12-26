@@ -262,6 +262,7 @@ fn engine_with_content() -> (
     let file = dir.path().join("data.bin");
     write_payload(&file, 100_000, 11);
     let options = frostwire::create::CreateOptions {
+        output: Some(dir.path().join("data.torrent")),
         default_trackers: false,
         ..Default::default()
     };
