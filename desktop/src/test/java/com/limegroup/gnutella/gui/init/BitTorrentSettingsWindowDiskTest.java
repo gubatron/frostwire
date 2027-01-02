@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.limegroup.gnutella.gui.I18n;
 import com.limegroup.gnutella.settings.SharingSettings;
 import java.io.File;
 import java.nio.file.Files;
@@ -87,14 +88,29 @@ class BitTorrentSettingsWindowDiskTest {
     assertEquals(savedFolder, SharingSettings.TORRENT_DATA_DIR_SETTING.getValue());
   }
 
+  /** The wizard shows errors as plain text, so tags in one would be read by the user. */
+  @Test
+  void theErrorForNoSeedingChoiceHasNoMarkup() throws Exception {
+    leavePage(tmp.resolve("Torrent Data").toFile(), null);
+    queued.get(0).run();
+    SwingUtilities.invokeAndWait(() -> {});
+
+    assertEquals(
+        I18n.tr("You forgot to select your finished downloads \"Seeding\" setting."), error.get());
+  }
+
   /** Types {@code folder} on the page, picks seeding and applies it on the EDT, as Next does. */
   private void leavePage(File folder) throws Exception {
+    leavePage(folder, Boolean.TRUE);
+  }
+
+  private void leavePage(File folder, Boolean seeding) throws Exception {
     SetupManager manager =
         new SetupManager(() -> SetupManager.Pages.NONE, status -> {}, queued::add);
     SwingUtilities.invokeAndWait(
         () ->
             manager.applySettings(
-                new TypedPage(manager, folder),
+                new TypedPage(manager, folder, seeding),
                 true,
                 e -> {
                   error.set(e);
@@ -102,13 +118,18 @@ class BitTorrentSettingsWindowDiskTest {
                 }));
   }
 
-  /** The BitTorrent page with a folder typed and seeding picked; its theme can't load headless. */
+  /**
+   * The BitTorrent page with a folder typed and seeding picked or not; its theme can't load
+   * headless.
+   */
   private static final class TypedPage extends BitTorrentSettingsWindow {
     private final File folder;
+    private final Boolean seeding;
 
-    TypedPage(SetupManager manager, File folder) {
+    TypedPage(SetupManager manager, File folder, Boolean seeding) {
       super(manager);
       this.folder = folder;
+      this.seeding = seeding;
     }
 
     @Override
@@ -118,7 +139,7 @@ class BitTorrentSettingsWindowDiskTest {
 
     @Override
     Boolean seedingChoice() {
-      return Boolean.TRUE;
+      return seeding;
     }
   }
 }

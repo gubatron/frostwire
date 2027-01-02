@@ -85,14 +85,7 @@ class BitTorrentSettingsWindow extends SetupWindow {
     Boolean seeding = seedingChoice();
     if (seeding == null) {
       throw new ApplySettingsException(
-          "<html><p>"
-              + I18n.tr("You forgot to select your finished downloads \"Seeding\" setting.")
-              + "</p>\n"
-              + "<p></p><p align=\"right\"><a href=\""
-              + LEARN_MORE_URL
-              + "\">"
-              + I18n.tr("What is \"Seeding\"?")
-              + "</a></p></html>");
+          I18n.tr("You forgot to select your finished downloads \"Seeding\" setting."));
     }
     SharingSettings.SEED_FINISHED_TORRENTS.setValue(seeding);
   }
