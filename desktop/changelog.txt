@@ -1,42 +1,46 @@
-FrostWire 7.2.4 UNRELEASED
-   - update:Telluride 56, the engine that finds the videos behind links: slow downloads no longer fail every minute, media links without a file extension work, and web pages can't save files outside your folder
-   - fix:Links to FrostWire and FrostClick now start with HTTPS
-   - fix:When FrostClick is off, FrostWire no longer sends it links you paste into search
-   - fix:Stopping a video link search now stops the lookup too. It could keep other searches waiting for up to three minutes
+FrostWire 7.3.0 UNRELEASED
+   - new:In Options > IceBridge you can try the new Rust relay and see which local relay is running, Rust or Java
+   - fix:Videos and music from video links download much faster from the largest video website, which slowed FrostWire down to about the speed the video plays at
+   - fix:VPN-Drop protection works when the VPN icon of the status bar is hidden. Torrents kept running after the VPN dropped, and could show your real address. When FrostWire starts, your torrents wait until it has seen the VPN; they could run for a moment without it
    - fix:Distributed search finds more of what people behind a relay share. When they had several matches, often four or more, their whole answer could be too large for the relay and was lost. It takes effect as those people update
-   - fix:FrostWire no longer answers other people's searches just to say it found nothing, unless they asked it directly. That saves data, processor time and battery for everyone in the distributed search
-   - fix:There's less repeated background traffic between FrostWire computers, and one that goes offline is less likely to hold up messages to the others
+   - fix:Distributed search shows results as soon as each computer answers. They all came together at the end, often after ten seconds
    - fix:FrostWire no longer runs out of memory soon after it starts when you have many torrents. The speed graph set aside about a third of a megabyte for each one, moving data or not; now it takes only what it needs, up to a limit for all of them (#1726)
-   - fix:FrostWire no longer runs out of memory while it announces your shared torrents or adds a very large one, if they have a great many files. Answering other people's searches takes less memory too (#1726)
-   - fix:FrostWire uses much less processor time and memory when you share many torrents. Every 30 seconds it used to look through all of them repeatedly to announce just a few (#1726)
    - fix:On macOS, FrostWire asks the system to keep transfers running at normal speed when the window is hidden (#1779)
+   - fix:A web, video or SoundCloud download goes on by itself after the connection was lost or the server stopped answering for a moment. One pause of 10 seconds near the end of a large file could throw away all of it. If the server stays away, what you have is kept, and Resume continues from there
+   - fix:Songs downloaded from SoundCloud have their full length. Music players showed 10 seconds
+   - fix:FrostWire uses much less processor time and memory when you share many torrents. Every 30 seconds it used to look through all of them repeatedly to announce just a few (#1726)
+   - update:Telluride 56, the engine that finds the videos behind links: slow downloads no longer fail every minute, media links without a file extension work, and web pages can't save files outside your folder
+   - fix:Extract Audio works with ordinary MP4 videos. It failed and left a broken song behind, and in the Library it replaced a song that had the same name
+   - fix:VPN-Drop protection keeps working when the system command that reads the network routes hangs. FrostWire went on believing that the VPN was connected; now it stops waiting for that command after 10 seconds, and your torrents are held back unless something else shows the VPN
+   - fix:Web pages can no longer make FrostWire open a .torrent file by its path, which added the torrent without asking and, on Windows, could make the computer log in to a stranger's file server. Magnet links and opening .torrent files work as before
+   - fix:The PayPal icon of a torrent, and every other link, opens only web pages and magnet links. Whoever made the torrent could make a click open a file, a network folder or another program
+   - fix:The names of torrents, files and peers, and the text of error messages, are always shown as plain text. A name written as a web page was drawn as one, which could load a picture from a stranger's server without a click
+   - fix:Video and music downloads check the certificate of the server they come from, as a browser does. Looking up a video link turned that off, and it was always off for some large sites
+   - fix:On Linux and macOS, other accounts on the same computer can no longer read FrostWire's settings folder, which holds your proxy password, your search identity and your logs. An exported identity file can only be read by you. If you share the settings folder on purpose, open its permissions again after each start, or use a portable folder. FrostWire doesn't change the permissions of a portable folder that exists, so close one from an older version yourself if others can open it
+   - fix:If FrostWire crashes or the disk is full while it saves your settings, the last saved ones are kept. All of them could go back to their defaults, VPN-Drop protection, I2P and the proxy included
+   - fix:If FrostWire crashes or the disk is full while it saves a transfer's progress, the last saved progress and folder are kept instead of being lost
    - fix:Dragging a finished transfer into another program no longer freezes the window while FrostWire lists a slow folder
    - fix:Clicking Share in the Library no longer freezes the window while FrostWire checks your transfers
    - fix:Large Library folders stay responsive as file icons load. FrostWire now checks only the icons you can see (#1778)
-   - fix:VPN-Drop protection works when the VPN icon of the status bar is hidden. Torrents kept running after the VPN dropped, and could show your real address. When FrostWire starts, your torrents wait until it has seen the VPN; they could run for a moment without it
-   - fix:VPN-Drop protection keeps working when the system command that reads the network routes hangs. FrostWire went on believing that the VPN was connected; now it stops waiting for that command after 10 seconds, and your torrents are held back unless something else shows the VPN
+   - fix:FrostWire no longer runs out of memory while it announces your shared torrents or adds a very large one, if they have a great many files. Answering other people's searches takes less memory too (#1726)
+   - fix:FrostWire no longer answers other people's searches just to say it found nothing, unless they asked it directly. That saves data, processor time and battery for everyone in the distributed search
+   - fix:There's less repeated background traffic between FrostWire computers, and one that goes offline is less likely to hold up messages to the others
    - fix:When no VPN is active, VPN-Drop protection now blocks torrent downloads requested by AI agents before FrostWire fetches the .torrent file
    - fix:AI agents can no longer resume BitTorrent while VPN-Drop protection holds it because no VPN is active
    - fix:Searches and torrents no longer stall when a connected AI agent stops reading notifications
-   - fix:If FrostWire crashes or the disk is full while it saves your settings, the last saved ones are kept. All of them could go back to their defaults, VPN-Drop protection, I2P and the proxy included
-   - fix:On Linux and macOS, other accounts on the same computer can no longer read FrostWire's settings folder, which holds your proxy password, your search identity and your logs. An exported identity file can only be read by you. If you share the settings folder on purpose, open its permissions again after each start, or use a portable folder. FrostWire doesn't change the permissions of a portable folder that exists, so close one from an older version yourself if others can open it
-   - fix:If FrostWire crashes or the disk is full while it saves a transfer's progress, the last saved progress and folder are kept instead of being lost
    - fix:If FrostWire can't start and can't draw its error window either, it says so in a message of the system and closes. It kept running without a window (#1766)
    - fix:First-run setup no longer crashes when the font can't display any language names
    - fix:Opening a torrent file works while a web or video download is in the Transfers window. FrostWire said that the torrent file could be malformed
    - fix:Transfer Details opens only the last tab you used at startup and remembers a tab you click while the window is opening (#1765)
-   - fix:Extract Audio works with ordinary MP4 videos. It failed and left a broken song behind, and in the Library it replaced a song that had the same name
    - fix:A video of more than 4 GB whose sound comes in a separate file plays with its sound. The finished file had broken sound, and a broken picture after 4 GB
    - fix:A WebM video of more than 2 GB whose sound comes in a separate file gets its sound. It stayed silent
    - fix:Adding the sound to a WebM video needs much less memory. A video in high quality could run out of it and stay silent
    - fix:Songs and videos that have the same file name are all kept when you download them at the same time: each gets its own file, like "song (1).mp3". They could be mixed up, and one that failed or was canceled could delete the finished one
    - fix:Songs, videos and files with a long title in Japanese, Chinese, Thai, Hindi and other scripts are saved on Linux. The download ended in an error, because the name was too long for the system
-   - fix:A web, video or SoundCloud download goes on by itself after the connection was lost or the server stopped answering for a moment. One pause of 10 seconds near the end of a large file could throw away all of it. If the server stays away, what you have is kept, and Resume continues from there
    - fix:Search suggestions always belong to what you typed. Those for an earlier text could open or stay open, also after you cleared or left the search box
    - fix:Drawing tables with many names needs less work. FrostWire asked the font for every letter of a name again each time it was drawn
    - fix:Titles and artists in Japanese, Russian and other scripts are written correctly into new MP3s from SoundCloud. Music players showed garbled letters
    - fix:SoundCloud MP3s now include the title and artist even when the cover can't be downloaded
-   - fix:Songs downloaded from SoundCloud have their full length. Music players showed 10 seconds
    - fix:Removing or canceling a video from a video link also stops the download of its sound, which some sites keep in a separate file. It went on to the end, and a sound that could not be put into the video was downloaded up to three times
    - fix:Two torrents with the same name each keep their own .torrent file. Adding one replaced the file of the other, and removing one could delete it. The license and the tip buttons shown for a torrent could then be those of the other one
    - fix:FrostWire keeps working normally while it downloads a video from a video link. Until that video was done, looking up another link waited and then failed, lists were not sorted again, and the progress of paused and resumed torrents was not saved. A video that waits for its turn can be canceled at once
@@ -69,9 +73,6 @@ FrostWire 7.2.4 UNRELEASED
    - fix:Options > IP Filter: importing a block list no longer erases the addresses you imported before, and short lists are no longer cut to their first line. If you use block lists, import them again: what is missing can't be restored. AI agents' changes to the filter are saved too, and a damaged file is reported instead of leaving the page stuck
    - fix:The addresses in Options > IP Filter are blocked before your torrents start, also after a crash. The last ones you added could stay unblocked until you opened that page
    - fix:Options > IP Filter: a block list whose download breaks partway is no longer imported in part without a word. FrostWire says that the download failed and keeps your filter as it was, also when an AI agent imports the list
-   - fix:Web pages can no longer make FrostWire open a .torrent file by its path, which added the torrent without asking and, on Windows, could make the computer log in to a stranger's file server. Magnet links and opening .torrent files work as before
-   - fix:The PayPal icon of a torrent, and every other link, opens only web pages and magnet links. Whoever made the torrent could make a click open a file, a network folder or another program
-   - fix:The names of torrents, files and peers, and the text of error messages, are always shown as plain text. A name written as a web page was drawn as one, which could load a picture from a stranger's server without a click
    - fix:A web page can no longer listen to the server for AI agents (Options > MCP Server, off by default) by pointing its own domain name at your computer. It could see what you search for and which torrents you download, but not give orders. If you reach the server through a proxy on your computer, the proxy must ask for "localhost"
    - fix:AI agents connected to FrostWire can only save, delete and open files inside your library, and only open music, videos, pictures, documents and torrents. They could do it anywhere on your computer, and start programs. To let an agent use another folder, add it in Options > Library
    - fix:AI agents are told whether a video or song they download from the web finished or failed and, when known, where the file is. They always heard that it was downloading, and could not ask again. They still hear that when it takes more than 5 minutes
@@ -83,19 +84,16 @@ FrostWire 7.2.4 UNRELEASED
    - fix:FrostWire refuses to launch many more kinds of downloaded programs, scripts, installers and shortcuts of Windows, macOS and Linux, not only .exe and seven others, and also when the extension is in capital letters. Use Explore to find the file and open it yourself
    - fix:Options > MCP Server: adding FrostWire to an AI agent no longer erases the agent's other servers and settings when its file has an extra comma, has comments or can't be read. FrostWire leaves such a file as it is and says so. Adding FrostWire to Codex, or removing it, no longer leaves a file that Codex can't start with
    - fix:AI agents that search with FrostWire are told when a search is over and get the results of every engine that works. One engine that failed made the whole search look failed for good, and a search you started in the window could leave theirs running for ever. A new search also frees the memory of those that ended more than 10 minutes ago
-   - fix:Video and music downloads check the certificate of the server they come from, as a browser does. Looking up a video link turned that off, and it was always off for some large sites
    - fix:Finishing a search in Lite mode no longer causes an error if a selected result disappears during sorting (#1755)
    - fix:Opening the first search tab takes less work on the UI thread. FrostWire no longer builds a link that the tab never uses
    - fix:The first search no longer waits for the Search tools icons to load. FrostWire prepares both icons during startup (#1769)
    - fix:Search suggestions open with less delay on long lists. FrostWire sizes the popup without measuring every suggestion (#1733)
    - fix:Moving keyboard focus to a tab for the first time takes less work. FrostWire prepares the tab outline during startup (#1771)
-   - fix:Videos and music from video links download many times faster from the largest video website, which slowed FrostWire down to about the speed the video plays at
    - fix:The window responds sooner while results arrive in a long list of search results: each new one no longer makes FrostWire number all the rows below it again
    - fix:The window responds sooner while FrostWire starts with many torrents, most of all in Lite mode on computers with two processor cores. It no longer writes an error to its log each time it looks at an ordinary torrent, asks about the files of a torrent all at once, and in Lite mode reads file icons only when they are needed (#1760)
    - fix:FrostWire writes much less to the disk after it starts with many torrents: the names of a torrent's files are saved for searches again only if they changed. Adding a torrent no longer takes longer the more files you share
    - fix:Torrents that do nothing take less work: FrostWire asks how one is doing about every ten seconds, and each second only while something changes. It asked about all of them every second
    - fix:The waiting window of an icebridge:// link that searches another computer or asks about it closes when the answer arrives. It stayed open until you closed FrostWire
-   - fix:Distributed search shows results as soon as each computer answers. They all came together at the end, often after ten seconds
    - new:Browse Shared Torrents shows how many files a peer shares and their total size. The same list in Options > Distributed Search > Peers now also has all the torrents that the peer sends, not only the few it publishes on the DHT
    - fix:Pausing, resuming or rechecking a torrent as it is removed no longer causes an error, nor does changing its speed limits, trackers or download order (#1767)
    - fix:Changing a torrent's upload or download limit from the Advanced menu no longer makes the window wait for the torrent engine
@@ -105,6 +103,9 @@ FrostWire 7.2.4 UNRELEASED
    - fix:A shared torrent with an extremely long name no longer keeps your other torrents out of the answers to other people's searches
    - fix:On macOS, FrostWire's splash window no longer freezes while a library for its look loads. FrostWire unpacked new copies of that library and the database's at every start, which macOS is slow to load the first time. Now it keeps them, so later starts are quicker
    - update:Smart Search is gone from Options: no search used it any more, so turning it on or off changed nothing. FrostWire deletes its old database, which could take up more than 100 MB
+   - fix:Links to FrostWire and FrostClick now start with HTTPS
+   - fix:When FrostClick is off, FrostWire no longer sends it links you paste into search
+   - fix:Stopping a video link search now stops the lookup too. It could keep other searches waiting for up to three minutes
    - update:Jaudiotagger 3.0.1, which reads the titles and covers of your music, replaces a copy from 2020. A damaged music file that would take far too much memory now simply counts as unreadable
    - update:The installer is more than 70 MB smaller. FrostWire and the relay program inside it no longer carry the large libraries of other systems, or several they never use
    - update:The download is about 5 MB smaller: FrostWire ships only the 9 parts of the Netty network library that IceBridge uses, not all 39

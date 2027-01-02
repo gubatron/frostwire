@@ -484,7 +484,7 @@ class LocalIndexTableTest {
 
   @Test
   void aDatabaseWithOldNamesInItsIndexIsRepaired() throws Exception {
-    // As every version before 7.2.4 left it: only the insert trigger was ever created.
+    // As every version before 7.3.0 left it: only the insert trigger was ever created.
     try (Connection other = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
         Statement change = other.createStatement()) {
       change.execute("DROP TRIGGER IF EXISTS shared_torrents_ad");

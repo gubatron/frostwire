@@ -1037,7 +1037,7 @@ public final class LocalIndexTable implements LocalIndex, AutoCloseable {
   }
 
   /**
-   * Creates the missing triggers. Before 7.2.4 only the one for inserts existed, so the name index
+   * Creates the missing triggers. Before 7.3.0 only the one for inserts existed, so the name index
    * kept the old names of changed and deleted torrents. It is rebuilt first, since the other
    * triggers damage an index that does not match the table.
    */
