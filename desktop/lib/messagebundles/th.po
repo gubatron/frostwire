@@ -7683,3 +7683,16 @@ msgstr "FrostWire ไม่สามารถแชร์ \"{0}\" ได้"
 #: src/main/java/com/frostwire/gui/bittorrent/TorrentUtil.java
 msgid "The file or folder is empty."
 msgstr "ไฟล์หรือโฟลเดอร์ว่างเปล่า"
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "Use the new relay (Rust)"
+msgstr "ใช้รีเลย์ใหม่ (Rust)"
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "FrostWire goes back to the old one if it does not start."
+msgstr "หากเริ่มทำงานไม่ได้ FrostWire จะกลับไปใช้รีเลย์เดิม"
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+#, java-format
+msgid "Running now: {0}"
+msgstr "กำลังใช้: {0}"

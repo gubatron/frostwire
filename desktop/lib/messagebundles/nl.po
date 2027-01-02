@@ -7823,3 +7823,16 @@ msgstr "FrostWire kon \"{0}\" niet delen."
 #: src/main/java/com/frostwire/gui/bittorrent/TorrentUtil.java
 msgid "The file or folder is empty."
 msgstr "Het bestand of de map is leeg."
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "Use the new relay (Rust)"
+msgstr "Het nieuwe relais gebruiken (Rust)"
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "FrostWire goes back to the old one if it does not start."
+msgstr "Als het niet start, schakelt FrostWire terug naar het oude relais."
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+#, java-format
+msgid "Running now: {0}"
+msgstr "Nu actief: {0}"

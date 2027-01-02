@@ -7499,3 +7499,16 @@ msgstr "Níorbh fhéidir le FrostWire \"{0}\" a roinnt."
 #: src/main/java/com/frostwire/gui/bittorrent/TorrentUtil.java
 msgid "The file or folder is empty."
 msgstr "Tá an comhad nó an fillteán folamh."
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "Use the new relay (Rust)"
+msgstr "Úsáid an t-athsheachadán nua (Rust)"
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+msgid "FrostWire goes back to the old one if it does not start."
+msgstr "Mura dtosaíonn sé, úsáideann FrostWire an seancheann arís."
+
+#: src/main/java/com/limegroup/gnutella/gui/options/panes/IceBridgeSettingsPaneItem.java
+#, java-format
+msgid "Running now: {0}"
+msgstr "Ar siúl anois: {0}"

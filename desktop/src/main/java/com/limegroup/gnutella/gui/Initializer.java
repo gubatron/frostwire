@@ -918,6 +918,8 @@ final class Initializer {
         // after launch. If the child dies or
         // stops answering /health, the supervisor respawns it — no app restart.
         launcher.startSupervision(10_000);
+        IceBridgeStartup.localLauncher = launcher;
+        relayResources.add(() -> IceBridgeStartup.localLauncher = null);
       }
 
       // Subscribe to our identity queue before the first poll in both local and remote mode.

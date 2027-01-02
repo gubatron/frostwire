@@ -10,12 +10,16 @@ package com.frostwire.tests;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -86,6 +90,52 @@ class DesktopTranslationsCompletenessTest {
       }
     }
     return out;
+  }
+
+  /** Rebuilding messages.jar can leave out a catalog, or most of one, without an error. */
+  @Test
+  void theBundledTranslationsAreComplete() throws Exception {
+    Set<String> used = sourceStrings();
+    // The default bundle is made from the template. A string it lacks shows as it is, in English.
+    Set<String> template = load(desktop().resolve("lib/messagebundles/frostwire.pot")).keySet();
+    List<String> problems = new ArrayList<>();
+    URL jar = desktop().resolve("lib/jars/messages.jar").toUri().toURL();
+    try (URLClassLoader bundled =
+        new URLClassLoader(new URL[] {jar}, ClassLoader.getPlatformClassLoader())) {
+      for (Path po : catalogs()) {
+        String lang = po.getFileName().toString().replace(".po", "");
+        if (ENGLISH.contains(lang) && !lang.equals("default")) {
+          continue; // what they lack shows in English all the same
+        }
+        Locale locale =
+            lang.equals("default")
+                ? Locale.ROOT
+                : lang.equals("sr_Latn")
+                    ? Locale.forLanguageTag("sr-Latn")
+                    : Locale.forLanguageTag(lang.replace('_', '-'));
+        ResourceBundle bundle =
+            ResourceBundle.getBundle(
+                "org.limewire.i18n.Messages",
+                locale,
+                bundled,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT));
+        if (!bundle.getLocale().equals(locale)) {
+          problems.add(lang + " is not in the jar");
+          continue;
+        }
+        // A new one has no parent, whose strings would hide what this language lacks.
+        Set<String> own = bundle.getClass().getDeclaredConstructor().newInstance().keySet();
+        for (String msgid : used) {
+          if ((!lang.equals("default") || template.contains(msgid))
+              && !own.contains(msgid.translateEscapes())) {
+            problems.add(lang + " missing: " + msgid);
+          }
+        }
+      }
+    }
+    assertTrue(
+        problems.isEmpty(),
+        problems.size() + " gaps, first: " + problems.subList(0, Math.min(10, problems.size())));
   }
 
   @Test

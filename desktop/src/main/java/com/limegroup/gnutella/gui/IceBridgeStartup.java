@@ -6,6 +6,7 @@
  */
 package com.limegroup.gnutella.gui;
 
+import com.frostwire.search.relay.icebridge.client.IceBridgeProcessLauncher;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -13,7 +14,15 @@ import java.util.function.IntSupplier;
 
 /** Keeps startup and public endpoint wiring behind the child's successful UDP bind. */
 public final class IceBridgeStartup {
+  static volatile IceBridgeProcessLauncher localLauncher;
+
   private IceBridgeStartup() {}
+
+  /** Returns the running local relay's name, or null for remote or stopped relays. */
+  public static String runningImplementation() {
+    IceBridgeProcessLauncher launcher = localLauncher;
+    return launcher == null ? null : launcher.runningImplementation();
+  }
 
   /** Starts the local IceBridge child process. */
   @FunctionalInterface

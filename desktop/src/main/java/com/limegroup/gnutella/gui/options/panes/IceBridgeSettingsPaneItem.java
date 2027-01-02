@@ -13,6 +13,8 @@ import com.limegroup.gnutella.gui.PlainText;
 import com.limegroup.gnutella.gui.init.SeedingPublishingText;
 import com.limegroup.gnutella.settings.SearchEnginesSettings;
 import java.awt.*;
+import java.awt.event.HierarchyEvent;
+import java.util.function.Supplier;
 import javax.swing.*;
 
 /** Settings pane for IceBridge (decentralized relay / rUDP mesh for distributed search). */
@@ -34,6 +36,10 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
   private final JRadioButton REMOTE_RADIO = new JRadioButton(I18n.tr("Use remote IceBridge relay"));
 
   // Local settings
+  private final JCheckBox RUST_CHECKBOX = new JCheckBox(I18n.tr("Use the new relay (Rust)"));
+  private final BoxPanel relayRow = new BoxPanel(BoxPanel.X_AXIS);
+  private final JLabel runningRelay = new JLabel();
+  private final Supplier<String> implementation;
   private final JTextField BIND_HOST_FIELD = new SizedTextField(15, SizePolicy.RESTRICT_HEIGHT);
   private final WholeNumberField RUDP_PORT_FIELD =
       new SizedWholeNumberField(6889, 5, SizePolicy.RESTRICT_BOTH);
@@ -62,7 +68,12 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
    * of discovered relays with a refresh button. Only the fields of the selected mode are shown.
    */
   public IceBridgeSettingsPaneItem() {
+    this(IceBridgeStartup::runningImplementation);
+  }
+
+  IceBridgeSettingsPaneItem(Supplier<String> implementation) {
     super(TITLE, LABEL);
+    this.implementation = implementation;
 
     ButtonGroup modeGroup = new ButtonGroup();
     modeGroup.add(LOCAL_RADIO);
@@ -88,6 +99,27 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
     add(getHorizontalSeparator());
 
     add(LOCAL_RADIO);
+    RUST_CHECKBOX.setToolTipText(
+        I18n.tr("FrostWire goes back to the old one if it does not start."));
+    relayRow.add(RUST_CHECKBOX);
+    relayRow.addHorizontalComponentGap();
+    relayRow.add(runningRelay);
+    GUIUtils.restrictSize(relayRow, SizePolicy.RESTRICT_HEIGHT);
+    add(relayRow);
+
+    // Supervision can replace the child while Options is open.
+    Timer refresh = new Timer(1000, e -> updateRunningRelay());
+    relayRow.addHierarchyListener(
+        e -> {
+          if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
+          if (relayRow.isShowing()) {
+            updateRunningRelay();
+            refresh.start();
+          } else {
+            refresh.stop();
+          }
+        });
+
     localFieldsPanel = new BoxPanel(BoxPanel.X_AXIS);
     localFieldsPanel.add(
         new LabeledComponent(
@@ -195,18 +227,26 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
     updateRemoteFields();
   }
 
+  private void updateRunningRelay() {
+    String name = REMOTE_RADIO.isSelected() ? null : implementation.get();
+    runningRelay.setText(name == null ? "" : I18n.tr("Running now: {0}", name));
+  }
+
   private void updateRemoteFields() {
     boolean remote = REMOTE_RADIO.isSelected();
     boolean enabled = ENABLED_CHECKBOX.isSelected();
 
     // Hide the controls for the non-selected mode so the pane stays compact
     // (everything pushed toward the top, like gravity="top").
+    relayRow.setVisible(!remote);
+    updateRunningRelay();
     if (localFieldsPanel != null) localFieldsPanel.setVisible(!remote);
     if (remoteUrlPanel != null) remoteUrlPanel.setVisible(remote);
     if (remoteUrlExampleLabel != null) remoteUrlExampleLabel.setVisible(remote);
     if (remoteTokenPanel != null) remoteTokenPanel.setVisible(remote);
 
     // Field enables (respect both the top-level enabled checkbox and the mode)
+    RUST_CHECKBOX.setEnabled(enabled && !remote);
     BIND_HOST_FIELD.setEnabled(enabled && !remote);
     RUDP_PORT_FIELD.setEnabled(enabled && !remote);
     ROLE_COMBO.setEnabled(enabled && !remote);
@@ -218,6 +258,7 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
   public void initOptions() {
     ENABLED_CHECKBOX.setSelected(SearchEnginesSettings.ICEBRIDGE_ENABLED.getValue());
     PUBLIC_CATALOG_CHECKBOX.setSelected(SearchEnginesSettings.ICEBRIDGE_PUBLIC_CATALOG.getValue());
+    RUST_CHECKBOX.setSelected(SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY.getValue());
     boolean useRemote = SearchEnginesSettings.ICEBRIDGE_USE_REMOTE.getValue();
     if (useRemote) {
       REMOTE_RADIO.setSelected(true);
@@ -233,7 +274,6 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
     REMOTE_TOKEN_FIELD.setText(SearchEnginesSettings.ICEBRIDGE_REMOTE_AUTH_TOKEN.getValue());
 
     updateState();
-    updateRemoteFields();
 
     // Populate table from cache (fast, no network). Only recently successful pings are shown.
     // The cache file keeps history for bootstrapping; the table follows "only show pingable".
@@ -253,6 +293,7 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
     SearchEnginesSettings.ICEBRIDGE_ENABLED.setValue(ENABLED_CHECKBOX.isSelected());
     SearchEnginesSettings.ICEBRIDGE_PUBLIC_CATALOG.setValue(PUBLIC_CATALOG_CHECKBOX.isSelected());
     SearchEnginesSettings.ICEBRIDGE_USE_REMOTE.setValue(REMOTE_RADIO.isSelected());
+    SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY.setValue(RUST_CHECKBOX.isSelected());
     SearchEnginesSettings.ICEBRIDGE_BIND_HOST.setValue(BIND_HOST_FIELD.getText().trim());
     SearchEnginesSettings.ICEBRIDGE_RUDP_PORT.setValue(RUDP_PORT_FIELD.getValue());
     SearchEnginesSettings.ICEBRIDGE_ROLE.setValue((String) ROLE_COMBO.getSelectedItem());
@@ -299,6 +340,7 @@ public final class IceBridgeSettingsPaneItem extends AbstractPaneItem {
         || PUBLIC_CATALOG_CHECKBOX.isSelected()
             != SearchEnginesSettings.ICEBRIDGE_PUBLIC_CATALOG.getValue()
         || REMOTE_RADIO.isSelected() != SearchEnginesSettings.ICEBRIDGE_USE_REMOTE.getValue()
+        || RUST_CHECKBOX.isSelected() != SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY.getValue()
         || !BIND_HOST_FIELD
             .getText()
             .trim()

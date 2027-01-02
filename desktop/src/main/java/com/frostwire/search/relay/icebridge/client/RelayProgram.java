@@ -35,14 +35,16 @@ public final class RelayProgram {
     boolean matches(String executable, List<String> arguments) throws IOException;
   }
 
+  final String implementation;
   private final File file;
   private final Command command;
   private final Matcher matcher;
 
-  private RelayProgram(File file, Command command, Matcher matcher) {
+  private RelayProgram(String implementation, File file, Command command, Matcher matcher) {
     if (file == null) {
       throw new IllegalArgumentException("file is null");
     }
+    this.implementation = implementation;
     this.file = file;
     this.command = command;
     this.matcher = matcher;
@@ -55,7 +57,7 @@ public final class RelayProgram {
    */
   public static RelayProgram jar(File jar) {
     return new RelayProgram(
-        jar, () -> javaCommand(jar), (executable, arguments) -> runsJar(arguments, jar));
+        "Java", jar, () -> javaCommand(jar), (executable, arguments) -> runsJar(arguments, jar));
   }
 
   /**
@@ -65,6 +67,7 @@ public final class RelayProgram {
    */
   public static RelayProgram rust(File executable) {
     return new RelayProgram(
+        "Rust",
         executable,
         () -> List.of(executable.getAbsolutePath(), RUST_MODE),
         (running, arguments) -> runsRust(running, arguments, executable));

@@ -708,6 +708,14 @@ public final class IceBridgeProcessLauncher implements AutoCloseable {
     logDir = null;
   }
 
+  /** Returns the live child's implementation, or null when no child is running. */
+  public String runningImplementation() {
+    // Fallback clears the process before changing programs. Never take the startup lock on the EDT.
+    Process child = process;
+    RelayProgram current = program;
+    return child != null && child.isAlive() && child == process ? current.implementation : null;
+  }
+
   /** Returns whether the child process has been started and is still running. */
   public boolean isAlive() {
     Process current = process;

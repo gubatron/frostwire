@@ -9,6 +9,7 @@ package com.frostwire.search.relay.icebridge.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -125,7 +126,9 @@ class RustRelayLaunchTest {
                 + arguments
                 + "'; echo ICEBRIDGE_CONTROL_PORT=1; exec sleep 60");
     try (IceBridgeProcessLauncher launcher = launcher(RelayProgram.rust(program), jar())) {
+      assertNull(launcher.runningImplementation());
       launcher.start();
+      assertEquals("Rust", launcher.runningImplementation());
       List<String> given = Files.readAllLines(arguments);
       assertEquals(
           List.of(
@@ -208,13 +211,16 @@ class RustRelayLaunchTest {
   }
 
   private void assertJarRunsAfter(File rust) throws Exception {
-    try (IceBridgeProcessLauncher launcher = launcher(RelayProgram.rust(rust), jar())) {
+    IceBridgeProcessLauncher launcher = launcher(RelayProgram.rust(rust), jar());
+    try (launcher) {
       assertTrue(launcher.startAndAwaitHealthy(15_000));
       assertRunsTheJar(launcher);
     }
+    assertNull(launcher.runningImplementation());
   }
 
   private void assertRunsTheJar(IceBridgeProcessLauncher launcher) throws Exception {
+    assertEquals("Java", launcher.runningImplementation());
     assertTrue(launcher.client().health());
     assertRuns(new File(RelayProgram.resolveJavaBinary()), child().orElseThrow());
   }

@@ -11,12 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.limegroup.gnutella.gui.I18n;
 import com.limegroup.gnutella.gui.WholeNumberField;
 import com.limegroup.gnutella.settings.SearchEnginesSettings;
 import java.awt.Component;
 import java.util.List;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +32,7 @@ class IceBridgeSettingsPaneItemTest {
     SearchEnginesSettings.ICEBRIDGE_ENABLED,
     SearchEnginesSettings.ICEBRIDGE_PUBLIC_CATALOG,
     SearchEnginesSettings.ICEBRIDGE_USE_REMOTE,
+    SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY,
     SearchEnginesSettings.ICEBRIDGE_BIND_HOST,
     SearchEnginesSettings.ICEBRIDGE_RUDP_PORT,
     SearchEnginesSettings.ICEBRIDGE_ROLE,
@@ -52,7 +55,7 @@ class IceBridgeSettingsPaneItemTest {
   }
 
   private static IceBridgeSettingsPaneItem open() throws Exception {
-    IceBridgeSettingsPaneItem pane = PaneSupport.onEdt(IceBridgeSettingsPaneItem::new);
+    IceBridgeSettingsPaneItem pane = PaneSupport.onEdt(() -> new IceBridgeSettingsPaneItem());
     pane.initOptions();
     return pane;
   }
@@ -63,6 +66,10 @@ class IceBridgeSettingsPaneItemTest {
 
   private static JCheckBox catalog(IceBridgeSettingsPaneItem pane) {
     return PaneSupport.all(pane.getContainer(), JCheckBox.class).get(1);
+  }
+
+  private static JCheckBox rust(IceBridgeSettingsPaneItem pane) {
+    return PaneSupport.all(pane.getContainer(), JCheckBox.class).get(2);
   }
 
   private static JRadioButton local(IceBridgeSettingsPaneItem pane) {
@@ -125,6 +132,7 @@ class IceBridgeSettingsPaneItemTest {
     SearchEnginesSettings.ICEBRIDGE_ENABLED.setValue(false);
     IceBridgeSettingsPaneItem pane = open();
     assertFalse(catalog(pane).isEnabled());
+    assertFalse(rust(pane).isEnabled());
     assertFalse(local(pane).isEnabled());
     assertFalse(remote(pane).isEnabled());
     assertFalse(texts(pane).get(0).isEnabled());
@@ -163,6 +171,52 @@ class IceBridgeSettingsPaneItemTest {
     local(pane).setSelected(true);
     assertTrue(shown(pane, texts(pane).get(0)));
     assertFalse(shown(pane, texts(pane).get(1)));
+  }
+
+  @Test
+  void changingOnlyTheLocalRelayRequiresOneRestart() throws Exception {
+    SearchEnginesSettings.ICEBRIDGE_ENABLED.setValue(true);
+    IceBridgeSettingsPaneItem pane = open();
+    assertTrue(shown(pane, rust(pane)));
+    assertTrue(rust(pane).isEnabled());
+    assertFalse(rust(pane).isSelected());
+    rust(pane).setSelected(true);
+    assertTrue(pane.isDirty());
+    assertTrue(pane.applyOptions());
+    assertTrue(SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY.getValue());
+    assertFalse(pane.isDirty());
+    assertFalse(pane.applyOptions());
+    assertTrue(rust(open()).isSelected());
+  }
+
+  @Test
+  void runningRelayFollowsTheChildEvenAfterFallback() throws Exception {
+    SearchEnginesSettings.ICEBRIDGE_ENABLED.setValue(true);
+    SearchEnginesSettings.ICEBRIDGE_USE_RUST_RELAY.setValue(true);
+    PaneSupport.onEdt(
+        () -> {
+          var child = new java.util.concurrent.atomic.AtomicReference<String>();
+          IceBridgeSettingsPaneItem pane = new IceBridgeSettingsPaneItem(child::get);
+          pane.initOptions();
+          JLabel status = PaneSupport.only(rust(pane).getParent(), JLabel.class);
+          assertEquals("", status.getText());
+
+          child.set("Rust");
+          pane.initOptions();
+          assertEquals(I18n.tr("Running now: {0}", "Rust"), status.getText());
+          child.set("Java");
+          pane.initOptions();
+          assertTrue(rust(pane).isSelected());
+          assertEquals(I18n.tr("Running now: {0}", "Java"), status.getText());
+          assertFalse(pane.isDirty());
+
+          remote(pane).setSelected(true);
+          assertFalse(shown(pane, rust(pane)));
+          assertEquals("", status.getText());
+          local(pane).setSelected(true);
+          assertTrue(shown(pane, status));
+          assertEquals(I18n.tr("Running now: {0}", "Java"), status.getText());
+        });
   }
 
   @Test
