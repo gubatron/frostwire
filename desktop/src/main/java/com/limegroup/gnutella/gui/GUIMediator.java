@@ -64,6 +64,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Consumer;
@@ -1320,10 +1321,13 @@ public final class GUIMediator {
    * @param torrentFile the .torrent file describing the data
    * @param saveDir the directory that already contains the torrent's data
    * @param onAdded runs on the EDT once the engine took the torrent without an error
+   * @return completes when the attempt ends, including VPN denial or an engine error
    */
-  public void openTorrentForSeed(File torrentFile, File saveDir, Runnable onAdded) {
-    getBTDownloadMediator().openTorrentFileForSeed(torrentFile, saveDir, onAdded);
+  public CompletableFuture<Void> openTorrentForSeed(
+      File torrentFile, File saveDir, Runnable onAdded) {
+    var attempt = getBTDownloadMediator().openTorrentFileForSeed(torrentFile, saveDir, onAdded);
     showTransfers(TransfersTab.FilterMode.ALL);
+    return attempt;
   }
 
   /**

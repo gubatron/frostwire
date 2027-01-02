@@ -11,6 +11,7 @@ FrostWire 7.2.4 UNRELEASED
    - fix:FrostWire uses much less processor time and memory when you share many torrents. Every 30 seconds it used to look through all of them repeatedly to announce just a few (#1726)
    - fix:On macOS, FrostWire asks the system to keep transfers running at normal speed when the window is hidden (#1779)
    - fix:Dragging a finished transfer into another program no longer freezes the window while FrostWire lists a slow folder
+   - fix:Clicking Share in the Library no longer freezes the window while FrostWire checks your transfers
    - fix:Large Library folders stay responsive as file icons load. FrostWire now checks only the icons you can see (#1778)
    - fix:VPN-Drop protection works when the VPN icon of the status bar is hidden. Torrents kept running after the VPN dropped, and could show your real address. When FrostWire starts, your torrents wait until it has seen the VPN; they could run for a moment without it
    - fix:VPN-Drop protection keeps working when the system command that reads the network routes hangs. FrostWire went on believing that the VPN was connected; now it stops waiting for that command after 10 seconds, and your torrents are held back unless something else shows the VPN

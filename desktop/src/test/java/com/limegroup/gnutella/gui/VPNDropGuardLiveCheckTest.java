@@ -21,12 +21,16 @@ package com.limegroup.gnutella.gui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.frostwire.gui.bittorrent.TorrentUtil;
 import com.limegroup.gnutella.settings.ConnectionSettings;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -122,7 +126,17 @@ class VPNDropGuardLiveCheckTest {
     assertEquals(List.of("check off EDT", "explain"), events);
   }
 
-  /** The blocking check is left to the two places that only run on a background thread. */
+  @Test
+  void sharingFinishesWhenTheVpnCheckDeniesIt() throws Exception {
+    vpnOn = false;
+    CompletableFuture.supplyAsync(
+            () -> TorrentUtil.shareFile(new File("blocked.mp3")), SwingUtilities::invokeLater)
+        .get(10, TimeUnit.SECONDS)
+        .get(10, TimeUnit.SECONDS);
+    assertEquals(List.of("check off EDT", "explain"), events);
+  }
+
+  /** Direct calls to the blocking check must stay on a background thread. */
   @Test
   void uiCodeDoesNotUseTheBlockingCheck() throws IOException {
     try (Stream<Path> sources = Files.walk(Path.of("src/main/java"))) {
@@ -142,7 +156,8 @@ class VPNDropGuardLiveCheckTest {
     assertEquals(mediator.indexOf(check), mediator.lastIndexOf(check), "only one use");
     String forSeed =
         mediator.substring(
-            mediator.indexOf("publicvoidopenTorrentFileForSeed("), mediator.indexOf(check));
+            mediator.indexOf("publicCompletableFuture<Void>openTorrentFileForSeed("),
+            mediator.indexOf(check));
     assertTrue(forSeed.contains("if(EventQueue.isDispatchThread()){"), "it leaves the EDT first");
   }
 

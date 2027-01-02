@@ -78,6 +78,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -912,14 +913,16 @@ public final class BTDownloadMediator
    * @param torrentFile the {@code .torrent} file to add
    * @param saveDir folder that already holds the torrent's data
    * @param onAdded runs on the EDT once the engine took the torrent without an error
+   * @return completes when the attempt ends, including VPN denial or an engine error
    */
-  public void openTorrentFileForSeed(File torrentFile, File saveDir, Runnable onAdded) {
+  public CompletableFuture<Void> openTorrentFileForSeed(
+      File torrentFile, File saveDir, Runnable onAdded) {
     // If this is called from a UI thread, it needs to be moved to a background thread, ideally
     // reusing an executor
     if (EventQueue.isDispatchThread()) {
-      BackgroundQueuedExecutorService.schedule(
-          () -> openTorrentFileForSeed(torrentFile, saveDir, onAdded));
-      return;
+      return CompletableFuture.runAsync(
+          () -> openTorrentFileForSeed(torrentFile, saveDir, onAdded),
+          BackgroundQueuedExecutorService::schedule);
     }
 
     if (VPNDropGuard.canUseBitTorrent()) {
@@ -948,6 +951,7 @@ public final class BTDownloadMediator
             });
       }
     }
+    return CompletableFuture.completedFuture(null);
   }
 
   @Override

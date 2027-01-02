@@ -22,13 +22,20 @@ import com.frostwire.gui.AlphaIcon;
 import com.frostwire.gui.bittorrent.BTDownloadMediator;
 import com.frostwire.gui.bittorrent.TorrentUtil;
 import com.frostwire.gui.theme.IconRepainter;
+import com.frostwire.util.Logger;
 import com.limegroup.gnutella.gui.GUIMediator;
 import com.limegroup.gnutella.gui.I18n;
 import com.limegroup.gnutella.gui.search.FWAbstractJPanelTableCellRenderer;
+import com.limegroup.gnutella.gui.util.DesktopParallelExecutor;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.swing.*;
 
 /**
@@ -42,6 +49,8 @@ import javax.swing.*;
  * @author aldenml
  */
 public abstract class AbstractActionsRenderer extends FWAbstractJPanelTableCellRenderer {
+  private static final Logger LOG = Logger.getLogger(AbstractActionsRenderer.class);
+  private static final Set<File> pendingShares = new HashSet<>(); // EDT only
   private static final float BUTTONS_TRANSPARENCY = 0.85f;
   // Lazy-loaded icons to avoid EDT blocking during class loading
   private static ImageIcon play_solid;
@@ -174,17 +183,36 @@ public abstract class AbstractActionsRenderer extends FWAbstractJPanelTableCellR
   }
 
   private void labelShare_mouseReleased(MouseEvent e) {
-    if (e.getButton() == MouseEvent.BUTTON1) {
-      // already being shared.
-      if (actionsHolder == null
-          || BTDownloadMediator.instance().isActiveTorrentDownload(actionsHolder.getFile())) {
-        return;
-      }
-      // This renderer moves on to other rows while the VPN check runs: keep the clicked file.
-      File clicked = actionsHolder.getFile();
-      TorrentUtil.askForPermissionToSeedAndSeedDownloads(
-          null, () -> TorrentUtil.makeTorrentAndDownload(clicked, null, true));
+    if (e.getButton() != MouseEvent.BUTTON1 || actionsHolder == null) {
+      return;
     }
+    // The renderer can move on to another row before the transfer check finishes.
+    shareIfInactive(
+        actionsHolder.getFile(),
+        file -> BTDownloadMediator.instance().isActiveTorrentDownload(file),
+        TorrentUtil::shareFile);
+  }
+
+  /** Called on the EDT. Reserve the file until the entire share attempt finishes. */
+  static CompletableFuture<Void> shareIfInactive(
+      File file, Predicate<File> isActive, Function<File, CompletableFuture<Void>> share) {
+    if (file == null || !pendingShares.add(file)) {
+      return CompletableFuture.completedFuture(null);
+    }
+    // supplyAsync would throw here, before the release below, if the executor refused the work.
+    return CompletableFuture.completedFuture(file)
+        .thenApplyAsync(isActive::test, DesktopParallelExecutor::execute)
+        .thenComposeAsync(
+            active -> active ? CompletableFuture.completedFuture(null) : share.apply(file),
+            EventQueue::invokeLater)
+        .whenCompleteAsync(
+            (ignored, error) -> {
+              pendingShares.remove(file);
+              if (error != null) {
+                LOG.error("Could not share " + file, error);
+              }
+            },
+            EventQueue::invokeLater);
   }
 
   private void updatePlayButton() {

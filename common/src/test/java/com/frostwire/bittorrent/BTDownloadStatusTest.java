@@ -495,7 +495,9 @@ class BTDownloadStatusTest {
     BTDownload multiFile = new BTDownload(local.engine, new TorrentHandle(multiHandle));
 
     assertEquals(dir.resolve("movie.mkv").toFile(), singleFile.getContentSavePath());
+    int reads = multiHandle.statusReads.get();
     assertEquals(dir.resolve("multi").toFile(), multiFile.getContentSavePath());
+    assertEquals(reads, multiHandle.statusReads.get());
     assertEquals(dir.toFile(), multiFile.getSavePath());
     assertNull(multiFile.previewFile());
   }

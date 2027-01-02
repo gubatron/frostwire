@@ -825,8 +825,9 @@ public final class BTDownload implements BittorrentDownload {
       }
       TorrentInfo ti = th.torrentFile();
       if (ti != null && ti.swig() != null) {
+        // With metadata, libtorrent's status name is ti.name(). File renames are stored separately.
         return new File(
-            savePath.getAbsolutePath(), ti.numFiles() > 1 ? th.name() : ti.files().filePath(0));
+            savePath.getAbsolutePath(), ti.numFiles() > 1 ? ti.name() : ti.files().filePath(0));
       }
     } catch (Throwable e) {
       LOG.warn("Could not retrieve download content save path", e);

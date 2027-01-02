@@ -35,6 +35,7 @@ import com.limegroup.gnutella.gui.VPNDropGuard;
 import com.limegroup.gnutella.gui.search.DesktopSearchEngines;
 import com.limegroup.gnutella.gui.search.TorrentUISearchResult;
 import com.limegroup.gnutella.gui.search.UISearchResult;
+import com.limegroup.gnutella.gui.util.DesktopParallelExecutor;
 import com.limegroup.gnutella.settings.SharingSettings;
 import com.limegroup.gnutella.util.FrostWireUtils;
 import java.awt.*;
@@ -46,8 +47,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNull;
 
@@ -214,6 +215,22 @@ public final class TorrentUtil {
         });
   }
 
+  /** Completes on denial or once the engine has finished trying to add the new torrent. */
+  public static CompletableFuture<Void> shareFile(File file) {
+    return CompletableFuture.supplyAsync(
+            VPNDropGuard::canUseBitTorrent, DesktopParallelExecutor::execute)
+        .thenComposeAsync(
+            allowed -> {
+              if (!allowed || !askToSeedAndResume(null)) {
+                return CompletableFuture.completedFuture(null);
+              }
+              return CompletableFuture.supplyAsync(
+                      () -> makeAndSeed(file, null, true, () -> {}), TorrentMakerQueue::schedule)
+                  .thenCompose(Function.identity());
+            },
+            EventQueue::invokeLater);
+  }
+
   private static boolean askToSeedAndResume(BTDownload[] downloaders) {
     boolean allowedToResume = true;
     boolean oneIsCompleted = false;
@@ -291,8 +308,16 @@ public final class TorrentUtil {
           () -> makeTorrentAndDownload(file, listener, showShareTorrentDialog, onSeeded));
       return;
     }
+    makeAndSeed(file, listener, showShareTorrentDialog, onSeeded);
+  }
+
+  private static CompletableFuture<Void> makeAndSeed(
+      File file,
+      UITorrentMakerListener listener,
+      boolean showShareTorrentDialog,
+      Runnable onSeeded) {
     File torrentsFolder = SharingSettings.TORRENTS_DIR_SETTING.getValue();
-    makeOrReport(
+    return makeOrReport(
         () -> makeTorrent(file, torrentsFolder, TorrentType.HYBRID, listener),
         made -> seed(made, file, listener, showShareTorrentDialog, onSeeded),
         reason -> {
@@ -307,6 +332,7 @@ public final class TorrentUtil {
                         + "\n\n"
                         + reason);
               });
+          return CompletableFuture.completedFuture(null);
         });
   }
 
@@ -361,15 +387,15 @@ public final class TorrentUtil {
   }
 
   /** Makes a torrent, then calls either {@code onMade} or {@code onFailed} with the reason. */
-  static void makeOrReport(Maker maker, Consumer<MadeTorrent> onMade, Consumer<String> onFailed) {
+  static <T> T makeOrReport(
+      Maker maker, Function<MadeTorrent, T> onMade, Function<String, T> onFailed) {
     MadeTorrent made;
     try {
       made = maker.make();
     } catch (Exception e) {
-      onFailed.accept(reasonOf(e));
-      return;
+      return onFailed.apply(reasonOf(e));
     }
-    onMade.accept(made);
+    return onMade.apply(made);
   }
 
   private static String reasonOf(Exception e) {
@@ -472,7 +498,7 @@ public final class TorrentUtil {
     }
   }
 
-  private static void seed(
+  private static CompletableFuture<Void> seed(
       MadeTorrent made,
       File file,
       UITorrentMakerListener listener,
@@ -486,22 +512,25 @@ public final class TorrentUtil {
       // EDT (frostwire/frostwire#1514).
       ShareTorrentDialog.preloadButtonIcons();
     }
-    GUIMediator.safeInvokeLater(
-        () -> {
-          if (listener != null) {
-            listener.closeInUIThread();
-          }
-          GUIMediator.instance()
-              .openTorrentForSeed(
-                  torrentFile,
-                  file.getParentFile(),
-                  () -> {
-                    onSeeded.run();
-                    if (showShareTorrentDialog) {
-                      new ShareTorrentDialog(GUIMediator.getAppFrame(), torrent).setVisible(true);
-                    }
-                  });
-        });
+    return CompletableFuture.supplyAsync(
+            () -> {
+              if (listener != null) {
+                listener.closeInUIThread();
+              }
+              return GUIMediator.instance()
+                  .openTorrentForSeed(
+                      torrentFile,
+                      file.getParentFile(),
+                      () -> {
+                        onSeeded.run();
+                        if (showShareTorrentDialog) {
+                          new ShareTorrentDialog(GUIMediator.getAppFrame(), torrent)
+                              .setVisible(true);
+                        }
+                      });
+            },
+            EventQueue::invokeLater)
+        .thenCompose(Function.identity());
   }
 
   private static void indexCreatedTorrent(TorrentInfo torrent, String name) {
