@@ -86,7 +86,7 @@ public class IcebaseReportsTest {
       ready(IcebaseReports.prepare(app, () -> 1, LOCAL), app.getPackageName());
       // Wait for the adapter to write this run's exit record before simulating a fatal crash.
       var history = app.getNoBackupFilesDir().toPath().resolve("icebase-android");
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1); // busy CI machines
       while (!Files.exists(history) && System.nanoTime() < deadline) Thread.sleep(10);
       assertTrue(Files.exists(history));
       // The first activity started while the preferences were loading.

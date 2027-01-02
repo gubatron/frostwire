@@ -172,6 +172,7 @@ jobs:
             --tests '*MacNativeLibrariesTest' \
             --tests '*SetupWizardOtherPagesTest' \
             --tests '*SkinAquaMenuTest' \
+            --tests '*TransferActivityTest' \
             --tests '*UpdateMessageReaderTest'
 
       - name: Upload test results
