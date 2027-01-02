@@ -1,6 +1,7 @@
-FrostWire 7.3.0 UNRELEASED
+FrostWire 7.3.0 JAN/02/2027
    - new:In Options > IceBridge you can try the new Rust relay and see which local relay is running, Rust or Java
    - fix:Videos and music from video links download much faster from the largest video website, which slowed FrostWire down to about the speed the video plays at
+   - fix:On Windows, FrostWire can use a quarter of the computer's memory, up to 4 GB, as on Linux and macOS. It was limited to 512 MB on every computer. It can also start faster from the second start on, because it keeps prepared classes from the start before (#1781)
    - fix:VPN-Drop protection works when the VPN icon of the status bar is hidden. Torrents kept running after the VPN dropped, and could show your real address. When FrostWire starts, your torrents wait until it has seen the VPN; they could run for a moment without it
    - fix:Distributed search finds more of what people behind a relay share. When they had several matches, often four or more, their whole answer could be too large for the relay and was lost. It takes effect as those people update
    - fix:Distributed search shows results as soon as each computer answers. They all came together at the end, often after ten seconds
