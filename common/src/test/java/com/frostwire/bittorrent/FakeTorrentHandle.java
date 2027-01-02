@@ -48,6 +48,7 @@ final class FakeTorrentHandle extends torrent_handle {
   /** How many status reads have begun. */
   final AtomicInteger statusReads = new AtomicInteger();
 
+  volatile Runnable onTorrentFile = () -> {};
   final TorrentInfo metadata;
   String hash = "0123456789abcdef0123456789abcdef01234567";
   RuntimeException hashFailure;
@@ -108,6 +109,7 @@ final class FakeTorrentHandle extends torrent_handle {
 
   @Override
   public torrent_info torrent_file_ptr() {
+    onTorrentFile.run();
     return metadata != null ? metadata.swig() : null;
   }
 

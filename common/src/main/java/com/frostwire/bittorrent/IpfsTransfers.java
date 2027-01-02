@@ -142,15 +142,13 @@ public final class IpfsTransfers {
    * @param dl the transfer that finished
    */
   public void finished(BTDownload dl) {
-    if (policy.node() == null) {
+    if (policy.node() == null || !dl.downloadedThisSession()) {
       return;
     }
     addQueue.execute(
         () -> {
           try {
-            if (dl.getTorrentHandle().status(true).totalPayloadDownload() > 0) {
-              addFiles(dl, true);
-            }
+            addFiles(dl, true);
           } catch (Throwable t) {
             LOG.warn("Could not add a finished download to the IPFS node: " + kind(t));
           }
@@ -208,33 +206,41 @@ public final class IpfsTransfers {
 
   private void applyWebSeeds(BTDownload dl) {
     unfinished.remove(dl);
-    TorrentHandle th = dl.getTorrentHandle();
-    TorrentInfo ti = th.isValid() ? th.torrentFile() : null;
-    if (ti == null) {
-      return;
-    }
     IpfsAddress address = policy.gateway();
-    List<String> current = webSeeds(th);
-    List<String> kept = dl.engine().originalWebSeeds(th);
-    List<String> original = kept != null ? kept : current;
-    if (address == null || !isPublic(dl)) {
-      change(
-          dl,
-          IpfsWebSeeds.plan(current, original, content -> null, false),
-          original,
-          () -> policy.gateway() == null || !isPublic(dl));
-      return;
+    TorrentHandle th;
+    TorrentInfo ti;
+    List<String> current;
+    List<String> original;
+    int probe;
+    synchronized (dl.engine().ipfsHandleLock) {
+      th = dl.getTorrentHandle();
+      ti = th.isValid() ? th.torrentFile() : null;
+      if (ti == null) {
+        return;
+      }
+      current = webSeeds(th);
+      List<String> kept = dl.engine().originalWebSeeds(th);
+      original = kept != null ? kept : current;
+      if (address == null || !isPublic(dl)) {
+        change(
+            dl,
+            IpfsWebSeeds.plan(current, original, content -> null, false),
+            original,
+            () -> policy.gateway() == null || !isPublic(dl));
+        return;
+      }
+      probe = fileToProbe(dl, ti);
+      if (probe < 0 || !IpfsWebSeeds.hasIpfs(original)) {
+        return;
+      }
     }
-    int probe = fileToProbe(dl, ti);
-    if (probe < 0 || !IpfsWebSeeds.hasIpfs(original)) {
-      return;
-    }
+    // Probe without holding up a network mode change. afterReAdd queues a fresh plan.
     boolean onlyLocal = policy.onlyLocalGateway();
     BooleanSupplier allowed =
         () ->
             address.equals(policy.gateway())
                 && onlyLocal == policy.onlyLocalGateway()
-                && isPublic(dl)
+                && stillPublic(dl, th)
                 && policy.networkAllowed();
     IpfsGateway gateway = new IpfsGateway(address);
     // Once something changed nothing more is asked, and what was found out is not used
@@ -252,7 +258,17 @@ public final class IpfsTransfers {
       LOG.info("The IPFS web seeds stay as they are: the settings changed meanwhile");
       return;
     }
-    change(dl, change, original, allowed);
+    synchronized (dl.engine().ipfsHandleLock) {
+      if (dl.getTorrentHandle() == th && th.isValid()) {
+        change(dl, change, original, allowed);
+      }
+    }
+  }
+
+  private static boolean stillPublic(BTDownload dl, TorrentHandle th) {
+    synchronized (dl.engine().ipfsHandleLock) {
+      return dl.getTorrentHandle() == th && isPublic(dl);
+    }
   }
 
   private void change(
@@ -288,10 +304,13 @@ public final class IpfsTransfers {
         changePauseMs,
         () -> {
           // Nothing is left of it when the transfer was updated again meanwhile
-          if (unfinished.remove(dl, left)
-              && dl.getTorrentHandle().isValid()
-              && allowed.getAsBoolean()) {
-            tryChange(dl, left, allowed);
+          synchronized (dl.engine().ipfsHandleLock) {
+            if (unfinished.remove(dl, left)
+                && dl.getTorrentHandle() == th
+                && th.isValid()
+                && allowed.getAsBoolean()) {
+              tryChange(dl, left, allowed);
+            }
           }
         });
   }
@@ -323,13 +342,13 @@ public final class IpfsTransfers {
 
   private String addFiles(BTDownload dl, boolean automatic) throws IOException {
     IpfsAddress address = policy.node();
-    Set<Integer> selected = selectedFiles(dl);
+    Set<Integer> selected;
+    synchronized (dl.engine().ipfsHandleLock) {
+      selected = selectedFiles(dl);
+    }
     BooleanSupplier allowed =
         () ->
-            address.equals(policy.node())
-                && isPublic(dl)
-                && selectedFiles(dl).containsAll(selected)
-                && policy.networkAllowed();
+            address.equals(policy.node()) && stillSelected(dl, selected) && policy.networkAllowed();
     if (address == null || !allowed.getAsBoolean()) {
       LOG.info("Not adding a transfer to the IPFS node: it is not allowed");
       return null;
@@ -342,9 +361,17 @@ public final class IpfsTransfers {
     }
     LOG.info("Adding " + sources.size() + " files to the IPFS node");
     String cid = new IpfsNode(address).add(sources, allowed);
-    dl.putExtras(Map.of(CID_EXTRA, cid, ADDED_FILES_EXTRA, files));
+    synchronized (dl.engine().ipfsHandleLock) {
+      dl.putExtras(Map.of(CID_EXTRA, cid, ADDED_FILES_EXTRA, files));
+    }
     LOG.info("Added " + sources.size() + " files to the IPFS node");
     return cid;
+  }
+
+  private static boolean stillSelected(BTDownload dl, Set<Integer> selected) {
+    synchronized (dl.engine().ipfsHandleLock) {
+      return isPublic(dl) && selectedFiles(dl).containsAll(selected);
+    }
   }
 
   /** Tells one selection of a torrent's files from another. */
@@ -363,7 +390,9 @@ public final class IpfsTransfers {
    * @param dl the transfer
    */
   public static boolean isI2pOnly(BTDownload dl) {
-    return dl.getTorrentHandle().isValid() && !clearnetAllowed(dl);
+    synchronized (dl.engine().ipfsHandleLock) {
+      return dl.getTorrentHandle().isValid() && !clearnetAllowed(dl);
+    }
   }
 
   /** Whether the torrent is neither a private nor an I2P only one. */
@@ -426,10 +455,16 @@ public final class IpfsTransfers {
   /** The selected files where they are now, which must all be complete. */
   private static List<IpfsNode.Source> finishedFiles(BTDownload dl, Set<Integer> selected)
       throws IOException {
-    TorrentHandle th = dl.getTorrentHandle();
-    FileStorage files = th.torrentFile().files();
-    long[] progress = th.fileProgress(TorrentHandle.PIECE_GRANULARITY);
-    Path folder = new File(th.savePath()).toPath().toRealPath();
+    FileStorage files;
+    long[] progress;
+    String savePath;
+    synchronized (dl.engine().ipfsHandleLock) {
+      TorrentHandle th = dl.getTorrentHandle();
+      files = th.torrentFile().files();
+      progress = th.fileProgress(TorrentHandle.PIECE_GRANULARITY);
+      savePath = th.savePath();
+    }
+    Path folder = new File(savePath).toPath().toRealPath();
     List<IpfsNode.Source> sources = new ArrayList<>();
     for (int i : selected) {
       if (progress[i] < files.fileSize(i)) {
@@ -474,14 +509,22 @@ public final class IpfsTransfers {
    * up to 0.2 seconds.
    */
   private static void flush(BTDownload dl) throws IOException {
-    TorrentHandle th = dl.getTorrentHandle();
+    TorrentHandle th;
+    do {
+      th = dl.getTorrentHandle();
+      flush(dl, th);
+      // Removal can replace the flush alert. Ask the new handle before reading its files.
+    } while (dl.getTorrentHandle() != th);
+  }
+
+  private static void flush(BTDownload dl, TorrentHandle th) throws IOException {
     torrent_handle target = th.swig();
     CountDownLatch flushed = new CountDownLatch(1);
     AlertListener listener =
         new AlertListener() {
           @Override
           public int[] types() {
-            return new int[] {AlertType.CACHE_FLUSHED.swig()};
+            return new int[] {AlertType.CACHE_FLUSHED.swig(), AlertType.TORRENT_REMOVED.swig()};
           }
 
           @Override
@@ -493,9 +536,19 @@ public final class IpfsTransfers {
         };
     dl.engine().addListener(listener);
     try {
-      th.flushCache();
+      synchronized (dl.engine().ipfsHandleLock) {
+        if (dl.getTorrentHandle() != th) {
+          return;
+        }
+        th.flushCache();
+      }
       if (!flushed.await(FLUSH_WAIT_SECONDS, TimeUnit.SECONDS)) {
         throw new IOException("the files were not written to the disk in time");
+      }
+      synchronized (dl.engine().ipfsHandleLock) {
+        if (dl.getTorrentHandle() == th && !th.isValid()) {
+          throw new IOException("the torrent was removed");
+        }
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

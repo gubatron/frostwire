@@ -133,6 +133,7 @@ public final class BTDownload implements BittorrentDownload {
 
   private volatile TorrentStatus cachedStatus;
   private volatile boolean finishedPublic;
+  private volatile boolean downloadedThisSession;
 
   /** The system's code of the file error libtorrent reported since the last resume, or 0. */
   private volatile int fileErrorCode;
@@ -725,6 +726,7 @@ public final class BTDownload implements BittorrentDownload {
         return false;
       }
       cachedStatus = status;
+      noteDownloaded(status);
       lastStatusUpdateTime = clock.getAsLong();
       return true;
     }
@@ -1129,6 +1131,17 @@ public final class BTDownload implements BittorrentDownload {
    */
   public void setListener(BTDownloadListener listener) {
     this.listener = listener;
+  }
+
+  boolean downloadedThisSession() {
+    return downloadedThisSession;
+  }
+
+  /** Kept because the payload counter starts over when the engine adds the torrent again. */
+  void noteDownloaded(TorrentStatus status) {
+    if (status != null && status.totalPayloadDownload() > 0) {
+      downloadedThisSession = true;
+    }
   }
 
   void torrentFinished() {
@@ -1737,7 +1750,9 @@ public final class BTDownload implements BittorrentDownload {
         case TORRENT_FINISHED:
           try {
             if (th.isValid()) {
-              cachedStatus = th.status();
+              TorrentStatus status = th.status(true); // the other one can be 0.5 s old
+              noteDownloaded(status);
+              cachedStatus = status;
               lastStatusUpdateTime = clock.getAsLong();
               noteFinished(true); // that status can be from just before
             }

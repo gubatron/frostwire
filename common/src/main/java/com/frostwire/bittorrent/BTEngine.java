@@ -228,6 +228,9 @@ public final class BTEngine extends SessionManager {
   private java.util.concurrent.ScheduledExecutorService i2pMonitor;
   private java.util.concurrent.ScheduledFuture<?> i2pNextCheck;
 
+  /** Keeps IPFS handle access out of the gap between removal and rebind. */
+  final Object ipfsHandleLock = new Object();
+
   /** Runs everything about the network policy that touches the file or libtorrent. */
   final ExecutorService networkPolicyQueue =
       ExecutorsHelper.newProcessingQueue("BTEngine-NetworkPolicy");
@@ -2094,28 +2097,38 @@ public final class BTEngine extends SessionManager {
       // before a pause took effect (frostwire/frostwire#1718); flags() is answered after every
       // pause or resume queued before it.
       torrent_flags_t runState = th.flags().and_(RUN_STATE_FLAGS);
-      if (!removeAndWait(th)) {
-        LOG.warn("BTEngine: " + hash + " did not leave the session, not changing its network mode");
-        return false;
-      }
-      if (isRemoved(hash)) {
-        return false; // the user removed it meanwhile
-      }
-      TorrentHandle added =
-          addFromResumeData(resume, hash, TorrentFlagsOverride.of(mode), runState);
-      boolean changed = added != null;
-      if (added == null) {
-        LOG.warn("BTEngine: cannot add " + hash + " as " + mode + ", adding it as it was");
-        added = addFromResumeData(resume, hash, TorrentFlagsOverride.KEEP, runState);
-      }
-      if (added == null) {
-        LOG.error("BTEngine: " + hash + " could not be added again, it is gone from the session");
-        return false;
-      }
-      Set<BTDownload> downloads = liveDownloads.get(hash);
-      if (downloads != null) {
-        for (BTDownload dl : downloads) {
-          dl.rebind(added);
+      TorrentHandle added;
+      boolean changed;
+      Set<BTDownload> downloads;
+      synchronized (ipfsHandleLock) {
+        downloads = liveDownloads.get(hash);
+        if (downloads != null) {
+          TorrentStatus last = th.status(true);
+          downloads.forEach(dl -> dl.noteDownloaded(last));
+        }
+        if (!removeAndWait(th)) {
+          LOG.warn(
+              "BTEngine: " + hash + " did not leave the session, not changing its network mode");
+          return false;
+        }
+        if (isRemoved(hash)) {
+          return false; // the user removed it meanwhile
+        }
+        added = addFromResumeData(resume, hash, TorrentFlagsOverride.of(mode), runState);
+        changed = added != null;
+        if (added == null) {
+          LOG.warn("BTEngine: cannot add " + hash + " as " + mode + ", adding it as it was");
+          added = addFromResumeData(resume, hash, TorrentFlagsOverride.KEEP, runState);
+        }
+        if (added == null) {
+          LOG.error("BTEngine: " + hash + " could not be added again, it is gone from the session");
+          return false;
+        }
+        downloads = liveDownloads.get(hash);
+        if (downloads != null) {
+          for (BTDownload dl : downloads) {
+            dl.rebind(added);
+          }
         }
       }
       applyNetworkPolicy(added, hash);

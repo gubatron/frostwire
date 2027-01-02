@@ -82,6 +82,7 @@ class IpfsTransfersTest {
 
   private static final class Settings implements IpfsTransfers.Policy {
     volatile IpfsAddress gateway;
+    volatile Runnable onNode = () -> {};
     volatile IpfsAddress node;
     volatile boolean onlyLocal;
     volatile boolean allowed = true;
@@ -103,6 +104,7 @@ class IpfsTransfersTest {
 
     @Override
     public IpfsAddress node() {
+      onNode.run();
       return node;
     }
 
@@ -573,10 +575,40 @@ class IpfsTransfersTest {
         settings.allowed = true;
         onProbe = change;
         updateNow(dl);
+        awaitNetworkChanges();
         assertEquals(++asked, node.requests.size(), "one probe and no more: " + node.requests);
         assertEquals(before, seedsOf(dl));
       }
+      assertEquals(PeerNetworks.I2P_ONLY, dl.getTorrentHandle().peerNetworks());
     }
+  }
+
+  @Test
+  void aProbeResultDoesNotFollowTheTorrentToANewHandle() throws Exception {
+    onlyProbes = true;
+    settings.gateway = node.address();
+    BTDownload dl = download(album("rebound", PUBLIC), null);
+    Set<String> before = seedsOf(dl);
+    // Replace the handle after the last permission check. The new update cannot probe.
+    Runnable replace =
+        () -> {
+          settings.afterAsked = () -> {};
+          changeMode(dl, TorrentNetworkMode.CLEARNET_ONLY, PeerNetworks.CLEARNET_ONLY);
+          settings.allowed = false;
+        };
+    onProbe = () -> settings.afterAsked = replace;
+
+    updateNow(dl);
+    awaitNetworkChanges();
+
+    assertFalse(settings.allowed, "the handle was replaced");
+    assertEquals(before, seedsOf(dl));
+  }
+
+  /** A mode change rebinds the download and then queues another web seed update. */
+  private void awaitNetworkChanges() throws Exception {
+    local.engine.networkPolicyQueue.submit(() -> {}).get(60, TimeUnit.SECONDS);
+    transfers.awaitWebSeeds();
   }
 
   /** The web seeds in the torrent's resume file, written anew. */
@@ -676,6 +708,101 @@ class IpfsTransfersTest {
     handle.webSeeds.addAll(List.of(MIRROR, localSeed()));
     handle.refusedWebSeeds = times;
     return dl;
+  }
+
+  @Test
+  void removalWaitsForTheWebSeedReadAndTheReplacementIsUpdated() throws Exception {
+    FakeTorrentHandle old = new FakeTorrentHandle(album("removed", PUBLIC, MIRROR));
+    BTDownload dl = refusing(old, 0);
+    FakeTorrentHandle replacement = new FakeTorrentHandle(old.metadata);
+    replacement.hash = old.hash;
+    replacement.webSeeds.addAll(old.webSeeds);
+    CompletableFuture<Void> reading = new CompletableFuture<>();
+    CompletableFuture<Void> resume = new CompletableFuture<>();
+    old.onTorrentFile =
+        () -> {
+          reading.complete(null); // isValid() already succeeded
+          resume.join();
+        };
+
+    transfers.updateWebSeeds(dl);
+    Thread removal =
+        new Thread(
+            () -> {
+              synchronized (local.engine.ipfsHandleLock) {
+                old.valid = false;
+                dl.rebind(new TorrentHandle(replacement));
+              }
+              dl.afterReAdd.run();
+            });
+    try {
+      reading.get(10, TimeUnit.SECONDS);
+      removal.start();
+      await(() -> removal.getState() == Thread.State.BLOCKED || !old.valid, "removal attempted");
+      assertTrue(old.valid, "removal must wait for the native read");
+    } finally {
+      resume.complete(null);
+      removal.join();
+    }
+    transfers.awaitWebSeeds();
+    assertFalse(old.valid);
+    assertEquals(List.of(MIRROR, PUBLIC), replacement.webSeeds);
+  }
+
+  @Test
+  void i2pOnlyCheckWaitsForRebind() throws Exception {
+    TorrentInfo ti = album("refused");
+    BTDownload dl = download(ti, null);
+    changeMode(dl, TorrentNetworkMode.I2P_ONLY, PeerNetworks.I2P_ONLY);
+    TorrentHandle live = dl.getTorrentHandle();
+    FakeTorrentHandle removed = new FakeTorrentHandle(ti);
+    removed.valid = false;
+    CompletableFuture<Boolean> result = new CompletableFuture<>();
+    Thread check = new Thread(() -> result.complete(IpfsTransfers.isI2pOnly(dl)));
+    synchronized (local.engine.ipfsHandleLock) {
+      dl.rebind(new TorrentHandle(removed));
+      try {
+        check.start();
+        await(() -> check.getState() == Thread.State.BLOCKED || result.isDone(), "check attempted");
+      } finally {
+        dl.rebind(live);
+      }
+    }
+    assertTrue(result.get(10, TimeUnit.SECONDS));
+  }
+
+  @Test
+  void anAutomaticUploadWaitsForRebind() throws Exception {
+    settings.node = node.address();
+    TorrentInfo ti = album("upload");
+    SessionManager seeder = LocalEngine.seed(ti, dir.resolve("content").toFile());
+    try {
+      download(ti, null, seeder);
+      BTDownload dl = LocalEngine.Events.next(local.events.finished, "upload");
+      CompletableFuture<Void> waiting = new CompletableFuture<>();
+      CompletableFuture<Void> resume = new CompletableFuture<>();
+      Thread caller = Thread.currentThread();
+      settings.onNode =
+          () -> {
+            if (Thread.currentThread() != caller) {
+              waiting.complete(null);
+              resume.join();
+            }
+          };
+      try {
+        transfers.finished(dl);
+        waiting.get(10, TimeUnit.SECONDS);
+        changeMode(dl, TorrentNetworkMode.CLEARNET_ONLY, PeerNetworks.CLEARNET_ONLY);
+        await(() -> dl.isFinished(true), "finished again");
+        assertEquals(0, dl.getTorrentHandle().status(true).totalPayloadDownload());
+      } finally {
+        resume.complete(null);
+      }
+      await(() -> CID.equals(IpfsTransfers.cid(dl)), "uploaded after rebind");
+      assertEquals(1, uploads());
+    } finally {
+      seeder.stop();
+    }
   }
 
   @Test
