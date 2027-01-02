@@ -83,7 +83,7 @@ public class LanguageWindow extends JDialog {
     }
     localeComboBox = new JComboBox<>(localeModel);
     localeComboBox.setFont(dialogFont);
-    localeComboBox.setRenderer(LanguageFlagFactory.getListRenderer());
+    LanguageFlagFactory.configurePicker(localeComboBox);
     localeComboBox.setMaximumRowCount(15);
     if (selectedIndex != -1) {
       localeComboBox.setSelectedIndex(selectedIndex);

@@ -27,6 +27,10 @@ import javax.swing.*;
 
 /** Simple factory for retrieving a flag for a given country and/or language. */
 public class LanguageFlagFactory {
+  private static final Object PICKER_PROTOTYPE = new Object();
+  // Allow for the widest flag (32 pixels) and the fallback globe (24 pixels tall).
+  private static final Icon FLAG_SPACE = new GUIUtils.EmptyIcon("flag", 32, 24);
+  private static final String NAME_SPACE = "M".repeat(22);
   private static final Map<String, String> lc2cc;
 
   // Keep the picker icons even when other startup images evict them from the theme cache.
@@ -186,10 +190,13 @@ public class LanguageFlagFactory {
     pickerFlags = Map.copyOf(flags);
   }
 
-  /**
-   * Returns a ListCellRenderer that can be used for showing flags in a JList or JComboBox. The
-   * Renderer expects the object in the list to be a LanguageInfo object.
-   */
+  /** Size the closed picker without measuring every script on the EDT (Icebase #1711906b45e8). */
+  public static void configurePicker(JComboBox<Object> picker) {
+    picker.setRenderer(getListRenderer());
+    picker.setPrototypeDisplayValue(PICKER_PROTOTYPE);
+  }
+
+  /** Renders each locale with its flag and its name in its own language. */
   public static ListCellRenderer<Object> getListRenderer() {
     return new LocaleRenderer();
   }
@@ -198,7 +205,10 @@ public class LanguageFlagFactory {
     public Component getListCellRendererComponent(
         JList<?> list, Object value, int index, boolean isSelected, boolean hasFocus) {
       super.getListCellRendererComponent(list, value, index, isSelected, hasFocus);
-      if (value instanceof Locale) {
+      if (value == PICKER_PROTOTYPE) {
+        setIcon(FLAG_SPACE);
+        setText(NAME_SPACE);
+      } else if (value instanceof Locale) {
         Locale locale = (Locale) value;
         ImageIcon flag = pickerFlags.get(locale);
         setIcon(flag != null ? flag : getFlag(locale.getCountry(), locale.getLanguage()));

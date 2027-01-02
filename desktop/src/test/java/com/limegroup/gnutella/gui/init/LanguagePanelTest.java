@@ -13,9 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.limegroup.gnutella.gui.LanguageUtils;
 import com.limegroup.gnutella.settings.ApplicationSettings;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.util.Locale;
 import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,33 @@ class LanguagePanelTest {
     SwingUtilities.invokeAndWait(
         () -> selected[0] = (Locale) picker(new LanguagePanel(e -> {})).getSelectedItem());
     return selected[0];
+  }
+
+  @Test
+  void packingTheWizardMeasuresOneRowAndStillFitsEveryLanguage() throws Exception {
+    useLanguage("en", "", "");
+    SwingUtilities.invokeAndWait(
+        () -> {
+          JComboBox<Object> box = picker(new LanguagePanel(e -> {}));
+          box.setUI(new BasicComboBoxUI());
+          var renderer = box.getRenderer();
+          int[] calls = {0};
+          box.setRenderer(
+              (list, value, index, selected, focus) -> {
+                calls[0]++;
+                return renderer.getListCellRendererComponent(list, value, index, selected, focus);
+              });
+          calls[0] = 0;
+          Dimension size = box.getMinimumSize();
+          assertEquals(1, calls[0], "layout must not render the entire language list");
+          assertTrue(box.getItemCount() > 1);
+          assertEquals(Locale.ENGLISH, box.getSelectedItem());
+          box.setPrototypeDisplayValue(null);
+          calls[0] = 0;
+          Dimension all = box.getMinimumSize();
+          assertEquals(box.getItemCount(), calls[0]);
+          assertTrue(size.width >= all.width && size.height >= all.height, size + " vs " + all);
+        });
   }
 
   @Test

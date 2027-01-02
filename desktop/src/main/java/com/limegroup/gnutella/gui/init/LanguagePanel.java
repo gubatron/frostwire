@@ -50,7 +50,7 @@ class LanguagePanel extends JPanel {
     languageOptions.setFont(font);
     Locale[] locales = LanguageUtils.getLocales(font);
     languageOptions.setModel(new DefaultComboBoxModel<>(locales));
-    languageOptions.setRenderer(LanguageFlagFactory.getListRenderer());
+    LanguageFlagFactory.configurePicker(languageOptions);
     Locale locale = guessLocale(locales);
     languageOptions.setSelectedItem(locale);
     applySettings();
