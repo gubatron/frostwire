@@ -26,8 +26,10 @@ class BTDownloadFinishedStateStructureTest {
     assertTrue(compact.contains("totalWantedDone()>=status.totalWanted()"));
     assertTrue(compact.contains("if(isPaused){returnTransferState.PAUSED;}"));
     assertTrue(compact.contains("returnTransferState.SEEDING;"));
-    assertTrue(
-        compact.contains("caseTORRENT_FINISHED:try{if(th.isValid()){cachedStatus=th.status();"));
+    String finished = compact.substring(compact.indexOf("caseTORRENT_FINISHED:"));
+    finished = finished.substring(0, finished.indexOf("torrentFinished();"));
+    assertTrue(finished.contains("TorrentStatusstatus=th.status(true);"), "read anew");
+    assertTrue(finished.contains("cachedStatus=status;"), "and published");
     assertTrue(compact.contains("AlertType.STATE_CHANGED.swig()"));
     assertTrue(
         compact.contains(
