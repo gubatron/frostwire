@@ -70,7 +70,7 @@ abstract class HttpBTDownload implements BTDownload {
   /** Held while the state changes: the user cancels while the download thread goes on. */
   final Object completionLock = new Object();
 
-  private long averageSpeed; // in bytes
+  private volatile long averageSpeed; // in bytes
   private boolean deleteDataWhenRemoved;
   private long speedMarkTimestamp;
   private long totalReceivedSinceLastSpeedStamp;
@@ -396,7 +396,7 @@ abstract class HttpBTDownload implements BTDownload {
   public double getDownloadSpeed() {
     double result = 0;
     if (state == TransferState.DOWNLOADING) {
-      result = averageSpeed / 1000;
+      result = averageSpeed / 1000.0;
     }
     return result;
   }

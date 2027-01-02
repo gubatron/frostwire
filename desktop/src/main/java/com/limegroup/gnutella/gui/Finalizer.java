@@ -1,5 +1,6 @@
 package com.limegroup.gnutella.gui;
 
+import com.frostwire.gui.components.transfers.TransferSpeedSampler;
 import com.frostwire.util.Logger;
 import com.limegroup.gnutella.LimeWireCore;
 import com.limegroup.gnutella.gui.notify.NotifyUserProxy;
@@ -33,6 +34,7 @@ public final class Finalizer {
         // shutdown thread.
         () -> NotifyUserProxy.instance().hideTrayIcon(),
         () -> {
+          TransferSpeedSampler.instance().shutdown();
           VPNStatusRefresher.getInstance().shutdown();
           // Not instance(): it would build the search UI after a start that failed before that,
           // and fail there before the core below shuts down.

@@ -24,6 +24,7 @@ import com.frostwire.bittorrent.SavedTorrent;
 import com.frostwire.bittorrent.TorrentNetworkMode;
 import com.frostwire.gui.bittorrent.BTDownloadActions.PlaySingleMediaFileAction;
 import com.frostwire.gui.components.slides.Slide;
+import com.frostwire.gui.components.transfers.TransferSpeedSampler;
 import com.frostwire.gui.filters.TableLineFilter;
 import com.frostwire.gui.library.AudioExtractor;
 import com.frostwire.gui.library.LibraryFilesTableMediator;
@@ -44,6 +45,7 @@ import com.frostwire.transfers.TransferState;
 import com.frostwire.util.Hex;
 import com.frostwire.util.HttpClientFactory;
 import com.frostwire.util.Logger;
+import com.frostwire.util.OSUtils;
 import com.frostwire.util.PlaybackUtil;
 import com.frostwire.util.SearchText;
 import com.frostwire.util.http.HttpClient;
@@ -134,6 +136,9 @@ public final class BTDownloadMediator
     super("DOWNLOAD_TABLE");
     TABLE.setRowHeight(30);
     GUIMediator.addRefreshListener(this);
+    if (OSUtils.isMacOSX()) {
+      TransferSpeedSampler.instance().monitorWebDownloads(this::webDownloadRate);
+    }
     BackgroundQueuedExecutorService.schedule(this::restoreSorting);
   }
 
@@ -478,27 +483,14 @@ public final class BTDownloadMediator
     return DATA_MODEL.getTotalDownloads();
   }
 
-  /**
-   * Returns the aggregate amount of bandwidth being consumed by active downloads.
-   *
-   * @return the total amount of bandwidth being consumed by active downloads.
-   */
-  private double getBandwidth(boolean download) {
-    BTEngine engine = BTEngine.getInstance();
-    double totalBandwidth = download ? engine.downloadRate() : engine.uploadRate();
-    if (download) {
-      double httpBandwidth = 0;
-      for (BTDownload btDownload : this.getDownloads()) {
-        if (btDownload instanceof HttpDownload
-            || btDownload instanceof SoundcloudDownload
-            || btDownload instanceof TellurideDownload) {
-          httpBandwidth += btDownload.getDownloadSpeed();
-        }
+  private double webDownloadRate() {
+    double rate = 0;
+    for (BTDownload download : getDownloads()) {
+      if (download instanceof HttpBTDownload || download instanceof TellurideDownload) {
+        rate += download.getDownloadSpeed();
       }
-      httpBandwidth = httpBandwidth * 1000;
-      totalBandwidth += httpBandwidth;
     }
-    return totalBandwidth;
+    return rate;
   }
 
   /**
@@ -506,12 +498,12 @@ public final class BTDownloadMediator
    * speed of the HTTP, SoundCloud and Telluride transfers.
    */
   public double getDownloadsBandwidth() {
-    return (getBandwidth(true)) / 1000;
+    return BTEngine.getInstance().downloadRate() / 1000.0 + webDownloadRate();
   }
 
   /** Returns the upload rate of the libtorrent session in kilobytes per second. */
   public double getUploadsBandwidth() {
-    return getBandwidth(false) / 1000;
+    return BTEngine.getInstance().uploadRate() / 1000.0;
   }
 
   /**
